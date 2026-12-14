@@ -24,6 +24,7 @@ Windows 桌面浏览器。把不同项目的网页、任务和浏览器环境分
 
 ```powershell
 npm ci
+npx install-electron
 npm test
 npm run build
 $env:LLVM_MINGW_CLANG = 'C:\llvm-mingw\bin\clang.exe'
@@ -32,7 +33,7 @@ npm run runtime -- 'C:\Downloads\SATLOOT-Browser-0.7.94-windows-x64'
 npm start
 ```
 
-`npm run runtime` 只按 [校验清单](scripts/runtime-lock.json) 从指定版本导入 Chromium、字体、网络组件及许可文件，校验失败时停止。它不会复制已有环境。Electron 的安装由 npm 依赖完成。需要生成便携目录时，在干净源码树完成以上构建，关闭应用后执行 `npm run package`。输出在 `release/`，已有输出不会被覆盖。
+`npm run runtime` 只按 [校验清单](scripts/runtime-lock.json) 从指定版本导入 Chromium、字体、网络组件及许可文件，校验失败时停止。它不会复制已有环境。如需只打包、不启动应用，也请执行上面的 Electron 安装命令，跳过最后的 `npm start`。需要生成便携目录时，在干净源码树完成以上构建，关闭应用后执行 `npm run package`。输出在 `release/`，已有输出不会被覆盖。
 
 `npm test` 运行本地单元检查，覆盖启动设置、环境排序、队列、时区确认和公开版组件范围等。不会操作真实浏览器环境。应用构建复用已编译内核，重新编译 Chromium 另需上游源码和对应工具链。
 

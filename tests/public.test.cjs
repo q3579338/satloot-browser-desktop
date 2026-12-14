@@ -24,3 +24,9 @@ test('runtime and source patch manifests agree with the chosen Chromium revision
   }
   assert.equal(require('../scripts/runtime-lock.json')['vendor/'+runtime.manifest],runtime.manifestSha256);
 });
+
+test('extension manager only offers available installation flows', () => {
+  const view = fs.readFileSync(path.join(root,'src','ExtensionsPanel.jsx'),'utf8');
+  assert.doesNotMatch(view,/provider\s*\+\s*['"]\.install|walletInstallPending|暂缓安装钱包/);
+  assert.match(view,/extensions\.install/);
+});

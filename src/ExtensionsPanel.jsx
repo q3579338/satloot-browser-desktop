@@ -36,9 +36,8 @@ function ProfileExtensionsPanel({profile,working,act,setModal,onNativeManage}){
   catch{if(alive.current)setMessage('更改未全部完成，请查看上方提示。');}finally{if(alive.current)setChanging('');}
  }
  const managed=visibleManagedExtensions(catalog.managedExtensions||profile.extensions||[]);
- const nativeProviders=new Set(catalog.nativeExtensions.map(extension=>extension.provider));
  const unlockWallets=['metamask','unisat'].map(provider=>managed.find(extension=>extension.provider===provider&&extension.installed!==false)||catalog.nativeExtensions.find(extension=>extension.provider===provider)).filter(Boolean);
- const walletInstallPending=!catalog.loaded||catalog.loading||!!catalog.error||!catalog.complete;
+ const catalogPending=!catalog.loaded||catalog.loading||!!catalog.error||!catalog.complete;
  const unavailable=working||!!changing||profile.status==='busy';
  const manual=profile.status==='running'&&(profile.runtimeRole==='manual'||profile.view?.runtime?.sharedView===true);
  async function manage(input={}){
@@ -52,10 +51,9 @@ function ProfileExtensionsPanel({profile,working,act,setModal,onNativeManage}){
  const managedState=extension=>extension.stateRequest?'等待下次打开时应用':catalog.managedSource==='live-browser'||!manual?(extension.enabled?'已启用':'已关闭'):'状态见浏览器扩展页';
  return <section className="panel">
   <div className="panel-heading"><h2>{profile.name} 的扩展</h2><div className="button-row">
-   {[['metamask','官方小狐狸'],['binance','币安钱包'],['unisat','UniSat']].filter(([provider])=>!managed.some(e=>e.provider===provider)&&!nativeProviders.has(provider)).map(([provider,name])=><button key={provider} disabled={unavailable||walletInstallPending||profile.status!=='stopped'} onClick={()=>act(provider+'.install',{id:profile.id},name+'已安装').catch(()=>{})}><Plus size={16}/>安装{name}</button>)}
    <button disabled={unavailable||catalog.loading} onClick={refreshCatalog}><RefreshCw size={15}/>{catalog.loading?'正在读取…':'刷新扩展列表'}</button>
    {profile.template!=='claude'&&!managed.some(e=>e.component==='satloot-x-panel')&&<button disabled={unavailable||profile.status!=='stopped'} onClick={()=>act('xPanel.install',{id:profile.id},'X 面板已准备，下次打开环境时安装并启用').then(refreshCatalog).catch(()=>{})}><Plus size={16}/>安装 X 运营面板</button>}
-   <button disabled={unavailable||profile.status!=='stopped'} onClick={()=>act('extensions.install',{id:profile.id},'扩展已安装，确认后可启用').catch(()=>{})}><Plus size={16}/>安装其他扩展</button>
+   <button disabled={unavailable||profile.status!=='stopped'} onClick={()=>act('extensions.install',{id:profile.id},'扩展已安装，确认后可启用').catch(()=>{})}><Plus size={16}/>安装本地扩展</button>
   </div></div>
   <p className="muted">运行中的环境直接使用浏览器自带的扩展开关。禁用或删除后不会在重开环境、切换 AI 时自动恢复。点击管理时暂停 AI，完成后可继续。</p>
   {manual&&<button disabled={unavailable} onClick={()=>manage()}>打开浏览器扩展管理</button>}
@@ -64,13 +62,13 @@ function ProfileExtensionsPanel({profile,working,act,setModal,onNativeManage}){
   <div aria-busy={catalog.loading}>
    <div className="panel-heading"><h3>浏览器中已有的扩展</h3></div>
    <p className="muted">这里显示此环境保留的扩展。仅保留文件的扩展会标明“启用状态待确认”，请到浏览器扩展页核对；运行期间的实际状态以浏览器扩展页为准。{profile.status==='stopped'?'打开环境后即可管理。':profile.status==='running'&&!manual?'浏览器显示就绪后可直接管理扩展。':''}</p>
-   {catalog.loading&&<p className="extension-progress" role="status">正在读取此环境的扩展，完成前暂缓安装钱包，避免重复。</p>}
+   {catalog.loading&&<p className="extension-progress" role="status">正在读取此环境的扩展。</p>}
    {catalog.error&&<p className="extension-progress" role="alert">{catalog.error} 请点击“刷新扩展列表”重试。</p>}
-   {catalog.loaded&&!catalog.loading&&!catalog.error&&!catalog.complete&&<p className="extension-progress" role="status">部分扩展暂时无法确认。请刷新重试，也可以在浏览器扩展页查看；确认前暂缓安装钱包，避免重复。</p>}
+   {catalog.loaded&&!catalog.loading&&!catalog.error&&!catalog.complete&&<p className="extension-progress" role="status">部分扩展暂时无法确认。请刷新重试，也可以在浏览器扩展页查看。</p>}
    {catalog.nativeExtensions.map(e=><div className="recipe-row" key={e.id}><Puzzle size={24}/><div><h3>{e.name}</h3><p>v{e.version||'未知'} · {catalog.error?'读取未完成，请刷新':nativeState(e)}</p></div><button disabled={unavailable||catalog.loading||!!catalog.error||!manual||!e.available} onClick={()=>manage({chromeId:e.chromeId})}>{nativeManageLabel(e)}</button></div>)}
    {catalog.loaded&&!catalog.loading&&!catalog.error&&catalog.complete&&!catalog.nativeExtensions.length&&<p className="empty-line">没有找到浏览器中已有的扩展。{!managed.length?'可以选择你信任的扩展目录，安装后再确认启用。':''}</p>}
   </div>
-  {unlockWallets.map(wallet=>{const native=wallet.storage==='chrome-native',unconfirmed=native&&(walletInstallPending||!wallet.available||!wallet.registered||!wallet.enabled||wallet.status!=='enabled');return <div className="metamask-callout" key={wallet.provider}><span>{wallet.provider==='metamask'?'MetaMask 小狐狸':'UniSat 比特币钱包'}</span><p>{unconfirmed?'请先在浏览器扩展页确认此钱包已启用，再设置自动解锁。':'密码仅在本机加密保存，供这个环境自动解锁使用。'}</p><button className="primary" disabled={unavailable||unconfirmed} onClick={()=>setModal({type:wallet.provider,profileId:profile.id})}>设置自动解锁</button></div>;})}
+  {unlockWallets.map(wallet=>{const native=wallet.storage==='chrome-native',unconfirmed=native&&(catalogPending||!wallet.available||!wallet.registered||!wallet.enabled||wallet.status!=='enabled');return <div className="metamask-callout" key={wallet.provider}><span>{wallet.provider==='metamask'?'MetaMask 小狐狸':'UniSat 比特币钱包'}</span><p>{unconfirmed?'请先在浏览器扩展页确认此钱包已启用，再设置自动解锁。':'密码仅在本机加密保存，供这个环境自动解锁使用。'}</p><button className="primary" disabled={unavailable||unconfirmed} onClick={()=>setModal({type:wallet.provider,profileId:profile.id})}>设置自动解锁</button></div>;})}
   <div className="tip"><p>钱包首次创建、导入和连接在浏览器右上角的扩展菜单中完成。删除或禁用钱包后，已打开的网站可能仍保留旧的连接入口；处理完未提交内容后刷新该网页即可重新检测。</p></div>
  </section>;
 }
