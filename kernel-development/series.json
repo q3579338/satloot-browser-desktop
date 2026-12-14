@@ -1,0 +1,125 @@
+{
+  "sourceCommit": "d0c02bfad08ec92a6ffcf989e53cd995e6381a4c",
+  "applied": [
+    {
+      "path": "patches/0001-device-caps-v1.patch",
+      "sha256": "8c832ced13f0dc769b5a6a8cd5436bb43f39a4910b7626d88b9572c6516288c2"
+    },
+    {
+      "path": "patches/0002-fixed-timezone-v1.patch",
+      "sha256": "e38c3e3ac73d4ac445052fe95ff7f4ab2a118c6247e7ffb960a0c455feb6706b"
+    },
+    {
+      "path": "canvas-readout/patches/0003-native-canvas-readout-v1.patch",
+      "sha256": "8dd8f0905c69127349efb396233924a10ce80ccfdfc1d0d97153ee84b04971e7"
+    },
+    {
+      "path": "canvas-readout/patches/0004-native-canvas-png-v1.patch",
+      "sha256": "33c238297d8675b28416f4afe90e9ba11752f5e46362603fe4d7d6341d36f048"
+    },
+    {
+      "path": "canvas-readout/patches/0005-native-canvas-exceptions-v1.patch",
+      "sha256": "1d4a914e846aee78d899072823b9f9b0d7b0bb47bfc60607e0b92225e6385b98"
+    },
+    {
+      "path": "canvas-readout/patches/0006-native-canvas-placeholder-v1.patch",
+      "sha256": "61b63c9efaf0fbcaa9cffc394cc17dc27d8c3354d250ff74feaef1504c74f9e4"
+    },
+    {
+      "path": "font-policy/patches/0001-private-collection-builder.patch",
+      "sha256": "15489caa0bbdc7774382e791570dd8f56fe67a2350ba6dd316855162bf487e64"
+    },
+    {
+      "path": "font-policy/patches/0002-wire-browser-font-pack.patch",
+      "sha256": "0765060cdd883aa410994ed9e4de4d38f958f1113a0f3e9402c2e13780d224b5"
+    },
+    {
+      "path": "font-policy/patches/0003-font-pack-smoke-target.patch",
+      "sha256": "b1ec54024f6cc34b02c88dcaab885a5290a1a101751f485bd44e1970a6d48cbc"
+    },
+    {
+      "path": "gpu-privacy/patches/0001-gpu-identity-reduction.patch",
+      "sha256": "751666dd6216fac4ff3bf5d64aa5e86769e4e282c919aa5d0f7f3c16fe931bb8"
+    },
+    {
+      "path": "gpu-privacy/patches/0002-preserve-subgroup-capabilities.patch",
+      "sha256": "fe1d5d85f45c9719167881a577671b4682cb288748dc6e253c8eaa07b1a5f259"
+    },
+    {
+      "path": "audio-readout/patches/0001-native-offline-audio.patch",
+      "sha256": "ed46cc8fb20e141ae1543b2a14ee312d5225ff1d463ffd0ac66b81863715204a"
+    },
+    {
+      "path": "audio-readout/patches/0002-offline-audio-switch-integration.patch",
+      "sha256": "df3a105a93f627db1b4a89afa4c31038f466245d799bd578afe343241be7a8d5"
+    },
+    {
+      "path": "canvas-readout/patches/0007-native-webgl-readpixels-v1.patch",
+      "sha256": "427d5bd06db8f927d2e6fbdf6dd75e7d3dc5c63afed7f5c70d120876fe930657"
+    },
+    {
+      "path": "screen-privacy/patches/0001-native-screen-size-privacy.patch",
+      "sha256": "461e29234761511ba6bc4a8fc14a78bef393abc902d079911afff3861befd961"
+    },
+    {
+      "path": "screen-privacy/patches/0002-screen-detached-and-detailed-safety.patch",
+      "sha256": "b3dc00a36025a258d92387d4290249accacdefcc2bc3e665a320d9f6c4e61326"
+    },
+    {
+      "path": "canvas-readout/patches/0008-native-webgl-png-v1.patch",
+      "sha256": "ba04494d7c2178e3f8073dddef9c314971e7d78ad19b1630b9ed80b9adbf7e43"
+    },
+    {
+      "path": "native-buffer-safety/0001-bounded-native-parsers.patch",
+      "sha256": "1bcce345689cb39abc46c15098e971be244aab2ca51975447f3b3c07e82ada85"
+    },
+    {
+      "path": "font-policy/patches/0004-bounded-font-digest-hex.patch",
+      "sha256": "35c2364582c2f44aab68577de62ca39632bdff0090cd70cd8f62871d9725e340"
+    },
+    {
+      "path": "font-policy/patches/0005-symbols-and-math-private-assets.patch",
+      "sha256": "480cbfe772006fb3bf0bee3ac2d1ae409a1dba1dc5820be3340adaa6bc3b988d"
+    },
+    {
+      "path": "canvas-readout/patches/0009-out-of-line-readback-interface.patch",
+      "sha256": "f7d11797a4a07c938b75932fde0a98da1a80dbf9e6f69a8846e4680dd3c91a13"
+    },
+    {
+      "path": "font-policy/patches/0006-font-asset-struct-syntax.patch",
+      "sha256": "48fbcbc9839b66fb5a438ea1d03eb5a5386b5a3e185f03b4ad0d538895583157"
+    },
+    {
+      "path": "opaque-origin-review/patches/0001-privacy-opaque-precursor-attribution.patch",
+      "sha256": "545fb861223f9ab0b27eb63f2750003af9be9044969c57dd6d9342957f301d41"
+    },
+    {
+      "path": "device-memory-consistency/patches/0001-shared-memory-disclosure-cap.patch",
+      "sha256": "e5aa0ea5a46960070abbad12df5ce6e0721848505bfbfe9b07f0c89428dcf4b3"
+    },
+    {
+      "path": "screen-privacy/patches/0003-css-execution-context-origin.patch",
+      "sha256": "3fa08ecf4c5c54939e3a9d8616ee61c645205e691f26c452bc271ed1caa52b97"
+    },
+    {
+      "path": "audio-readout/patches/0003-safe-audio-bitcast.patch",
+      "sha256": "3b1cc7d7ee94fee11b60718b6d8c00f4d2d5678ae71d00eb557f1e11e9b7ef5f"
+    },
+    {
+      "path": "font-policy/patches/0007-font-data-wrl-include.patch",
+      "sha256": "0559e02260be9179d7e8cdd04b3b516fa5710fbcdb41fc91001161781bd73aae"
+    },
+    {
+      "path": "virtual-hardware/patches/0001-virtual-hardware-v1.patch",
+      "sha256": "3d8b7642f0b065ae37372fe957e8946899bf17cbaa329ebe8a1694fd3ad131e0"
+    },
+    {
+      "path": "virtual-hardware/patches/0002-value-index-policy.patch",
+      "sha256": "67a8f606d0c5a28e96227e09404da2cd09e45387aef5666fa1425879b42f9824"
+    },
+    {
+      "path": "proxy-dns/patches/0001-network-service-proxy-dns.patch",
+      "sha256": "81d272f42e0744d776e7ea5947b73c0087fee0a9af2105be2a4d035755ed7a7f"
+    }
+  ]
+}

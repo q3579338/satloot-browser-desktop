@@ -1,0 +1,11 @@
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{execFileSync}=require('node:child_process');
+const root=path.resolve(__dirname,'..'),source=path.join(root,'native','embedding'),out=path.join(root,'app','native',process.argv.includes('--manual')?'manual':'experimental');
+fs.mkdirSync(out,{recursive:true});
+const clang=process.env.LLVM_MINGW_CLANG || 'clang.exe',csc=path.join(process.env.WINDIR,'Microsoft.NET','Framework64','v4.0.30319','csc.exe');
+const cache=path.join(root,'evidence','native-child-hosting','compiler-cache');fs.mkdirSync(cache,{recursive:true});
+const opts={windowsHide:true,encoding:'utf8',stdio:'pipe',env:{...process.env,ZIG_GLOBAL_CACHE_DIR:cache,ZIG_LOCAL_CACHE_DIR:cache}};
+execFileSync(clang,['-shared','-O2','-Werror=unknown-attributes','-mguard=cf','-target','x86_64-w64-windows-gnu',path.join(source,'WindowGuard.c'),path.join(source,'WindowDocking.c'),'-o',path.join(out,'window-guard.dll'),'-luser32','-ldwmapi','-lcomctl32'],opts);
+execFileSync(csc,['/nologo','/target:exe','/platform:x64','/optimize+','/reference:System.Web.Extensions.dll','/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/out:'+path.join(out,'native-window-host.exe'),path.join(source,'NativeMethods.cs'),path.join(source,'WindowInventory.cs'),path.join(source,'NativeWindowHost.cs'),path.join(source,'NativeHostBridge.cs'),path.join(source,'WindowLayout.cs'),path.join(source,'BrowserRelaunch.cs')],opts);
+const sha=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const manifest={format:1,manualOnly:true,experimental:!process.argv.includes('--manual'),sources:Object.fromEntries(['WindowGuard.c','WindowDocking.c','WindowDocking.h','NativeMethods.cs','WindowInventory.cs','NativeWindowHost.cs','NativeHostBridge.cs','WindowLayout.cs','BrowserRelaunch.cs'].map(f=>[f,sha(path.join(source,f))])),files:Object.fromEntries(['window-guard.dll','native-window-host.exe'].map(f=>[f,sha(path.join(out,f))]))};
+fs.writeFileSync(path.join(out,'manifest.json'),JSON.stringify(manifest,null,2));console.log(JSON.stringify(manifest));

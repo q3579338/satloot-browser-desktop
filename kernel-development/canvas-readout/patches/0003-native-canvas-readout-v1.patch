@@ -1,0 +1,403 @@
+# Origin: SATLOOT-authored; no third-party fingerprint patch copied.
+# Chromium base: d0c02bfad08ec92a6ffcf989e53cd995e6381a4c
+# Requires: 0001-device-caps-v1.patch then 0002-fixed-timezone-v1.patch
+# State: native source implementation; full Chromium build/runtime pending.
+# Scope: shared Window/worker Canvas2D getImageData sRGB RGBA8 readout.
+
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -3197,6 +3197,7 @@
+         autofill::switches::kShowAutofillSignatures,
+         blink::switches::kSatlootDeviceCaps,
+         blink::switches::kSatlootTimeZone,
++        blink::switches::kSatlootCanvasReadout,
+ #if BUILDFLAG(IS_CHROMEOS)
+         ash::switches::kShortMergeSessionTimeoutForTest,  // For tests only.
+ #endif
+diff --git a/third_party/blink/common/switches.cc b/third_party/blink/common/switches.cc
+--- a/third_party/blink/common/switches.cc
++++ b/third_party/blink/common/switches.cc
+@@ -161,6 +161,10 @@
+ // Immutable process-lifetime IANA timezone. Wire format: 1,Area/Location.
+ const char kSatlootTimeZone[] = "satloot-timezone";
+ 
++// Canvas readout policy: 1,<64 lowercase hexadecimal environment seed>.
++// Absent/malformed input preserves native pixel readouts.
++const char kSatlootCanvasReadout[] = "satloot-canvas-readout";
++
+ // Visibly render a border around paint rects in the web page to help debug
+ // and study painting behavior.  Unlike "show-paint-rects", this only visualizes
+ // new contentful paints for each element (e.g. for LCP).
+diff --git a/third_party/blink/public/common/switches.h b/third_party/blink/public/common/switches.h
+--- a/third_party/blink/public/common/switches.h
++++ b/third_party/blink/public/common/switches.h
+@@ -60,6 +60,7 @@
+ BLINK_COMMON_EXPORT extern const char kNetworkQuietTimeout[];
+ BLINK_COMMON_EXPORT extern const char kSatlootDeviceCaps[];
+ BLINK_COMMON_EXPORT extern const char kSatlootTimeZone[];
++BLINK_COMMON_EXPORT extern const char kSatlootCanvasReadout[];
+ BLINK_COMMON_EXPORT extern const char kShowContentfulPaintRects[];
+ BLINK_COMMON_EXPORT extern const char kShowLayoutShiftRegions[];
+ BLINK_COMMON_EXPORT extern const char kShowPaintRects[];
+diff --git a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
+--- a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
++++ b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
+@@ -49,6 +49,7 @@
+ #include "third_party/blink/renderer/core/dom/events/event.h"
+ #include "third_party/blink/renderer/core/dom/node.h"
+ #include "third_party/blink/renderer/core/frame/web_feature.h"
++#include "third_party/blink/renderer/core/execution_context/execution_context.h"
+ #include "third_party/blink/renderer/core/geometry/dom_matrix.h"
+ #include "third_party/blink/renderer/core/html/canvas/canvas_font_cache.h"
+ #include "third_party/blink/renderer/core/html/canvas/canvas_performance_monitor.h"
+@@ -98,6 +99,7 @@
+ #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
+ #include "third_party/blink/renderer/platform/instrumentation/tracing/trace_event.h"
+ #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
++#include "third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/text/layout_locale.h"
+ #include "third_party/blink/renderer/platform/text/text_direction.h"
+@@ -560,6 +562,20 @@
+       SkIRect bounds =
+           snapshot->PaintImageForCurrentFrame().GetSkImageInfo().bounds();
+       DCHECK(!bounds.intersect(SkIRect::MakeXYWH(sx, sy, sw, sh)));
++    } else if (image_data->GetPredefinedColorSpace() ==
++                   PredefinedColorSpace::kSRGB &&
++               image_data->GetSkColorType() == kRGBA_8888_SkColorType) {
++      // Both HTMLCanvasElement and OffscreenCanvas (including workers) use
++      // this native readout. Validation, taint checks and pixel conversion have
++      // already succeeded. Only the newly returned buffer may be changed;
++      // never the canvas backing store, alpha, HDR or failed native readbacks.
++      if (auto* context = GetExecutionContext()) {
++        const auto salt = satloot::CanvasReadoutSaltForSecurityOrigin(
++            context->GetSecurityOrigin(), satloot::RendererCanvasReadoutPolicy());
++        if (salt) {
++          satloot::CanonicalizeCanvasRgba8(image_data->RawByteSpan(), *salt);
++        }
++      }
+     }
+   }
+ 
+diff --git a/third_party/blink/renderer/platform/BUILD.gn b/third_party/blink/renderer/platform/BUILD.gn
+--- a/third_party/blink/renderer/platform/BUILD.gn
++++ b/third_party/blink/renderer/platform/BUILD.gn
+@@ -1619,6 +1619,8 @@
+     "weborigin/scheme_registry.h",
+     "weborigin/security_origin.cc",
+     "weborigin/security_origin.h",
++    "privacy/satloot_canvas_readout.h",
++    "privacy/satloot_canvas_readout_core.h",
+     "weborigin/security_policy.cc",
+     "weborigin/security_policy.h",
+     "webrtc/convert_to_webrtc_video_frame_buffer.cc",
+@@ -2428,6 +2430,7 @@
+     "weborigin/kurl_test.cc",
+     "weborigin/scheme_registry_test.cc",
+     "weborigin/security_origin_test.cc",
++    "privacy/satloot_canvas_readout_test.cc",
+     "weborigin/security_policy_test.cc",
+     "webrtc/convert_to_webrtc_video_frame_buffer_test.cc",
+     "webrtc/webrtc_video_frame_adapter_test.cc",
+diff --git a/third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h b/third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h
+@@ -0,0 +1,68 @@
++// Copyright 2026 The SATLOOT Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in kernel-development/LICENSE.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_CANVAS_READOUT_H_
++#define THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_CANVAS_READOUT_H_
++
++#include <cstdint>
++#include <optional>
++#include <string>
++#include <string_view>
++
++#include "base/command_line.h"
++#include "base/containers/span.h"
++#include "third_party/blink/public/common/switches.h"
++#include "third_party/blink/renderer/platform/privacy/satloot_canvas_readout_core.h"
++#include "third_party/blink/renderer/platform/weborigin/security_origin.h"
++
++namespace blink::satloot {
++
++// The same immutable renderer policy is used by Window and worker contexts.
++// One browser instance must own one environment/user-data-dir. Changing policy
++// requires a clean restart; no JS-visible configuration or worker injection.
++inline CanvasReadoutPolicy RendererCanvasReadoutPolicy() {
++  static const CanvasReadoutPolicy policy = [] {
++    const std::string value =
++        base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
++            switches::kSatlootCanvasReadout);
++    return ParseCanvasReadoutPolicy(std::string_view(value));
++  }();
++  return policy;
++}
++
++inline std::optional<unsigned> CanvasReadoutSaltForSecurityOrigin(
++    const SecurityOrigin* origin,
++    CanvasReadoutPolicy policy) {
++  if (!policy.enabled || !origin || origin->IsOpaque() ||
++      (origin->Protocol() != "http" && origin->Protocol() != "https")) {
++    return std::nullopt;
++  }
++  const std::string host = origin->Host().Utf8();
++  if (CanvasLoginHostExempt(std::string_view(host)))
++    return std::nullopt;
++  // Use the security origin, never a script-supplied URL or top-frame URL.
++  // Inherited about:blank/srcdoc/blob origins naturally retain their owner;
++  // opaque/null, extension and local-file contexts keep native readouts.
++  const std::string serialized_origin = origin->ToString().Utf8();
++  return CanvasSaltForOrigin(policy, std::string_view(serialized_origin));
++}
++
++inline void CanonicalizeCanvasRgba8(base::span<uint8_t> bytes, unsigned salt) {
++  if (bytes.size() % 4 != 0)
++    return;
++  while (!bytes.empty()) {
++    auto pixel = bytes.first<4>();
++    bytes = bytes.subspan<4>();
++    if (pixel[3] != 255)
++      continue;
++    const unsigned rgb = CanonicalCanvasRgb(salt, pixel[0], pixel[1], pixel[2]);
++    pixel[0] = static_cast<uint8_t>(rgb >> 16);
++    pixel[1] = static_cast<uint8_t>(rgb >> 8);
++    pixel[2] = static_cast<uint8_t>(rgb);
++  }
++}
++
++}  // namespace blink::satloot
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_CANVAS_READOUT_H_
+diff --git a/third_party/blink/renderer/platform/privacy/satloot_canvas_readout_core.h b/third_party/blink/renderer/platform/privacy/satloot_canvas_readout_core.h
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/renderer/platform/privacy/satloot_canvas_readout_core.h
+@@ -0,0 +1,108 @@
++// Copyright 2026 The SATLOOT Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in kernel-development/LICENSE.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_CANVAS_READOUT_CORE_H_
++#define THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_CANVAS_READOUT_CORE_H_
++
++// Dependency-free scalar policy/algorithm. Text is a bounded string-like view;
++// no caller pointer, seed or origin is retained. The unsigned operations below
++// intentionally wrap modulo 2^32, exactly as the existing JS Math.imul code.
++namespace blink::satloot {
++
++static_assert(sizeof(unsigned) == 4);
++
++struct CanvasReadoutPolicy {
++  bool enabled = false;
++  unsigned seed_prefix_hash = 0;
++};
++
++constexpr unsigned CanvasHashCodeUnit(unsigned hash, unsigned code_unit) {
++  return (hash ^ code_unit) * 16777619u;
++}
++
++// Exactly: "1," + the existing environment's 64 lowercase hexadecimal seed.
++// Missing, malformed, noncanonical or future wire versions preserve native.
++template <typename Text>
++constexpr CanvasReadoutPolicy ParseCanvasReadoutPolicy(const Text& value) {
++  if (value.size() != 66 || value[0] != '1' || value[1] != ',')
++    return {};
++  unsigned hash = 2166136261u;
++  for (unsigned i = 2; i < 66; ++i) {
++    const char ch = value[i];
++    if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')))
++      return {};
++    hash = CanvasHashCodeUnit(hash, static_cast<unsigned>(ch));
++  }
++  return {true, CanvasHashCodeUnit(hash, '|')};
++}
++
++template <typename Text>
++constexpr unsigned CanvasSaltForOrigin(CanvasReadoutPolicy policy,
++                                       const Text& serialized_origin) {
++  unsigned hash = policy.seed_prefix_hash;
++  // SecurityOrigin serializes HTTP(S) hosts to ASCII/punycode. This loop also
++  // supports UTF-16 code-unit views and matches the original JS FNV operation.
++  for (auto code_unit : serialized_origin)
++    hash = CanvasHashCodeUnit(hash, static_cast<unsigned>(code_unit));
++  return hash;
++}
++
++constexpr char CanvasAsciiLower(char value) {
++  return value >= 'A' && value <= 'Z' ? value + ('a' - 'A') : value;
++}
++
++template <typename Host, unsigned N>
++constexpr bool CanvasHostIsDomainOrSubdomain(const Host& host,
++                                             const char (&domain)[N]) {
++  auto length = host.size();
++  if (length && host[length - 1] == '.')
++    --length;
++  constexpr unsigned domain_length = N - 1;
++  if (length < domain_length ||
++      (length > domain_length && host[length - domain_length - 1] != '.')) {
++    return false;
++  }
++  unsigned offset = 0;
++  for (char expected : domain) {
++    if (expected == '\0')
++      break;
++    if (CanvasAsciiLower(host[length - domain_length + offset]) != expected)
++      return false;
++    ++offset;
++  }
++  return true;
++}
++
++template <typename Host>
++constexpr bool CanvasLoginHostExempt(const Host& host) {
++  return CanvasHostIsDomainOrSubdomain(host, "accounts.google.com") ||
++         CanvasHostIsDomainOrSubdomain(host, "x.com") ||
++         CanvasHostIsDomainOrSubdomain(host, "twitter.com") ||
++         CanvasHostIsDomainOrSubdomain(host, "justlend.org");
++}
++
++constexpr unsigned CanvasMix(unsigned value) {
++  value = (value ^ (value >> 16)) * 0x7feb352du;
++  value = (value ^ (value >> 15)) * 0x846ca68bu;
++  return value ^ (value >> 16);
++}
++
++// Packs RGB as 0xRRGGBB. Only each channel's low bit may change; callers
++// must first require sRGB, RGBA8 and alpha==255. Pixel position is deliberately
++// absent: cropped/overlapping reads and read->put->read remain consistent.
++constexpr unsigned CanonicalCanvasRgb(unsigned salt,
++                                      unsigned red,
++                                      unsigned green,
++                                      unsigned blue) {
++  red &= 254u;
++  green &= 254u;
++  blue &= 254u;
++  const unsigned bits = CanvasMix(salt ^ (red << 16) ^ (green << 8) ^ blue);
++  return ((red | (bits & 1u)) << 16) | ((green | ((bits >> 1) & 1u)) << 8) |
++         (blue | ((bits >> 2) & 1u));
++}
++
++}  // namespace blink::satloot
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_CANVAS_READOUT_CORE_H_
+diff --git a/third_party/blink/renderer/platform/privacy/satloot_canvas_readout_test.cc b/third_party/blink/renderer/platform/privacy/satloot_canvas_readout_test.cc
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/renderer/platform/privacy/satloot_canvas_readout_test.cc
+@@ -0,0 +1,110 @@
++// Copyright 2026 The SATLOOT Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in kernel-development/LICENSE.
++
++#include "third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h"
++
++#include <array>
++#include <string_view>
++
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace blink::satloot {
++namespace {
++
++constexpr std::string_view kPolicy =
++    "1,0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
++
++TEST(SatlootCanvasReadoutTest, InvalidWireKeepsNative) {
++  EXPECT_FALSE(ParseCanvasReadoutPolicy(std::string_view()).enabled);
++  EXPECT_FALSE(ParseCanvasReadoutPolicy(std::string_view("1,0")).enabled);
++  EXPECT_FALSE(ParseCanvasReadoutPolicy(
++                   std::string_view("2,"
++                                    "0123456789abcdef0123456789abcdef0123456789"
++                                    "abcdef0123456789abcdef"))
++                   .enabled);
++  EXPECT_FALSE(ParseCanvasReadoutPolicy(
++                   std::string_view("1,"
++                                    "0123456789abcdeF0123456789abcdef0123456789"
++                                    "abcdef0123456789abcdef"))
++                   .enabled);
++  EXPECT_TRUE(ParseCanvasReadoutPolicy(kPolicy).enabled);
++}
++
++TEST(SatlootCanvasReadoutTest, LoginExceptionsAreDomainBounded) {
++  const auto policy = ParseCanvasReadoutPolicy(kPolicy);
++  for (const char* url :
++       {"https://accounts.google.com", "https://sub.accounts.google.com",
++        "https://X.COM.", "https://login.x.com", "https://twitter.com",
++        "https://www.justlend.org"}) {
++    const auto origin = SecurityOrigin::CreateFromString(String(url));
++    EXPECT_FALSE(CanvasReadoutSaltForSecurityOrigin(origin.get(), policy))
++        << url;
++  }
++  for (const char* url :
++       {"https://evil-accounts.google.com",
++        "https://accounts.google.com.evil.test", "https://notx.com",
++        "https://evil-justlend.org", "https://example.test"}) {
++    const auto origin = SecurityOrigin::CreateFromString(String(url));
++    EXPECT_TRUE(CanvasReadoutSaltForSecurityOrigin(origin.get(), policy))
++        << url;
++  }
++}
++
++TEST(SatlootCanvasReadoutTest, NativeAndOpaqueContextsStayNative) {
++  const auto policy = ParseCanvasReadoutPolicy(kPolicy);
++  EXPECT_FALSE(CanvasReadoutSaltForSecurityOrigin(nullptr, policy));
++  const auto opaque = SecurityOrigin::CreateUniqueOpaque();
++  EXPECT_FALSE(CanvasReadoutSaltForSecurityOrigin(opaque.get(), policy));
++  for (const char* url :
++       {"file:///tmp/test.html", "chrome-extension://test/page.html",
++        "data:text/html,test", "https://example.test"}) {
++    const auto origin = SecurityOrigin::CreateFromString(String(url));
++    EXPECT_FALSE(CanvasReadoutSaltForSecurityOrigin(origin.get(), {})) << url;
++  }
++  const auto file_origin =
++      SecurityOrigin::CreateFromString(String("file:///tmp/test.html"));
++  EXPECT_FALSE(CanvasReadoutSaltForSecurityOrigin(file_origin.get(), policy));
++}
++
++TEST(SatlootCanvasReadoutTest, SerializedOriginSeparatesPortAndScheme) {
++  const auto policy = ParseCanvasReadoutPolicy(kPolicy);
++  const auto a =
++      SecurityOrigin::CreateFromString(String("https://example.test/path"));
++  const auto b =
++      SecurityOrigin::CreateFromString(String("https://example.test/other"));
++  const auto c =
++      SecurityOrigin::CreateFromString(String("https://example.test:8443"));
++  const auto d =
++      SecurityOrigin::CreateFromString(String("http://example.test"));
++  EXPECT_EQ(CanvasReadoutSaltForSecurityOrigin(a.get(), policy),
++            CanvasReadoutSaltForSecurityOrigin(b.get(), policy));
++  EXPECT_NE(CanvasReadoutSaltForSecurityOrigin(a.get(), policy),
++            CanvasReadoutSaltForSecurityOrigin(c.get(), policy));
++  EXPECT_NE(CanvasReadoutSaltForSecurityOrigin(a.get(), policy),
++            CanvasReadoutSaltForSecurityOrigin(d.get(), policy));
++}
++
++TEST(SatlootCanvasReadoutTest, OpaqueAlphaOnlyAndIdempotent) {
++  std::array<uint8_t, 16> original = {24,  85, 166, 255, 30,  90, 180, 254,
++                                      120, 50, 70,  0,   255, 0,  127, 255};
++  auto data = original;
++  CanonicalizeCanvasRgba8(base::span(data), 0x12ab34cdu);
++  const auto once = data;
++  CanonicalizeCanvasRgba8(base::span(data), 0x12ab34cdu);
++  EXPECT_EQ(data, once);
++  for (unsigned i = 0; i < data.size(); ++i) {
++    if ((i % 4) == 3 || original[(i / 4) * 4 + 3] != 255) {
++      EXPECT_EQ(data[i], original[i]);
++    } else {
++      EXPECT_EQ(data[i] & 254, original[i] & 254);
++    }
++  }
++  std::array<uint8_t, 3> incomplete = {1, 2, 3};
++  CanonicalizeCanvasRgba8(base::span(incomplete), 0x12ab34cdu);
++  EXPECT_EQ(incomplete, (std::array<uint8_t, 3>{1, 2, 3}));
++  CanonicalizeCanvasRgba8(base::span<uint8_t>(), 0x12ab34cdu);
++}
++
++}  // namespace
++}  // namespace blink::satloot

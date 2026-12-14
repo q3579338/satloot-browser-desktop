@@ -1,0 +1,15 @@
+target_cpu = "x64"
+is_debug = false
+# Chromium enables DCHECK by default in non-official release builds. Keep
+# developer-only style/cache validation out of the shipped browser.
+dcheck_always_on = false
+enable_expensive_dchecks = false
+is_component_build = true
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+use_remoteexec = false
+use_reclient = false
+use_siso = false
+chrome_pgo_phase = 0
+generate_about_credits = true

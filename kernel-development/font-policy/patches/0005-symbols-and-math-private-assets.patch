@@ -1,0 +1,73 @@
+diff --git a/ui/gfx/win/satloot_font_pack_assets.inc b/ui/gfx/win/satloot_font_pack_assets.inc
+--- a/ui/gfx/win/satloot_font_pack_assets.inc
++++ b/ui/gfx/win/satloot_font_pack_assets.inc
+@@ -1,5 +1,7 @@
+ // Generated from pinned fonts/sources.json. Never caller-supplied.
+-struct FontAsset { const wchar_t* relative; long long bytes; const char* sha256; };
++struct FontAsset { const wchar_t* relative; long long bytes; const char* sha256;   {L"notosanssymbols2\\NotoSansSymbols2-Regular.ttf", 1233128, "7d5fb73b7ca67a6798101741f5d280a3d016a56a197afcd4199dbb57b4b82a21"},
++  {L"notosansmath\\NotoSansMath-Regular.ttf", 1015396, "3f495fe933c06786e4d5f6d86b8ee70b6753a68ee3b9d87528726de0f6e2c47d"},
++};
+ constexpr FontAsset kFontAssets[] = {
+   {L"notosans\\NotoSans[wdth,wght].ttf", 2049096, "bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d"},
+   {L"notosans\\NotoSans-Italic[wdth,wght].ttf", 2322640, "58e6e0ebd1931b29a365aa2d3e2ee9a9e831a3af7cf3ad1462d4e72154f0b291"},
+@@ -8,4 +10,6 @@
+   {L"notosansmono\\NotoSansMono[wdth,wght].ttf", 1708408, "2cb2adb378a8f574213e23df697050b83c54c27df465a2015552740b2769a081"},
+   {L"notosanssc\\NotoSansSC[wght].ttf", 17772300, "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"},
+   {L"notocoloremoji\\NotoColorEmoji-Regular.ttf", 25332736, "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73"},
++  {L"notosanssymbols2\\NotoSansSymbols2-Regular.ttf", 1233128, "7d5fb73b7ca67a6798101741f5d280a3d016a56a197afcd4199dbb57b4b82a21"},
++  {L"notosansmath\\NotoSansMath-Regular.ttf", 1015396, "3f495fe933c06786e4d5f6d86b8ee70b6753a68ee3b9d87528726de0f6e2c47d"},
+ };
+diff --git a/ui/gfx/win/satloot_font_pack.cc b/ui/gfx/win/satloot_font_pack.cc
+--- a/ui/gfx/win/satloot_font_pack.cc
++++ b/ui/gfx/win/satloot_font_pack.cc
+@@ -103,8 +103,8 @@
+   ComPtr<IDWriteFontFallbackBuilder> builder;hr=factory2->CreateFontFallbackBuilder(&builder);
+   if(FAILED(hr))return hr;
+   const DWRITE_UNICODE_RANGE range={0,0x10ffff};
+-  const wchar_t* families[]={L"Noto Sans",L"Noto Sans SC",L"Noto Serif",L"Noto Sans Mono",L"Noto Color Emoji"};
+-  hr=builder->AddMapping(&range,1,families,5,state.collection.Get(),nullptr,nullptr,1.0f);
++  const wchar_t* families[]={L"Noto Sans",L"Noto Sans SC",L"Noto Serif",L"Noto Sans Mono",L"Noto Color Emoji",L"Noto Sans Symbols 2",L"Noto Sans Math"};
++  hr=builder->AddMapping(&range,1,families,7,state.collection.Get(),nullptr,nullptr,1.0f);
+   if(FAILED(hr))return hr;
+   // No AddMappings(system fallback). Unsupported characters stay unsupported.
+   return builder->CreateFontFallback(&state.fallback);
+diff --git a/ui/gfx/win/satloot_font_pack_smoke.cc b/ui/gfx/win/satloot_font_pack_smoke.cc
+--- a/ui/gfx/win/satloot_font_pack_smoke.cc
++++ b/ui/gfx/win/satloot_font_pack_smoke.cc
+@@ -29,8 +29,8 @@
+   Microsoft::WRL::ComPtr<IDWriteFontFallback> fallback;
+   CHECK(SUCCEEDED(gfx::win::GetSatlootFontCollection(factory.Get(),&collection)));
+   CHECK(SUCCEEDED(gfx::win::GetSatlootFontFallback(factory.Get(),&fallback)));
+-  const wchar_t* expected[]={L"Noto Sans",L"Noto Serif",L"Noto Sans Mono",L"Noto Sans SC",L"Noto Color Emoji"};
+-  CHECK(collection->GetFontFamilyCount()==5);
++  const wchar_t* expected[]={L"Noto Sans",L"Noto Serif",L"Noto Sans Mono",L"Noto Sans SC",L"Noto Color Emoji",L"Noto Sans Symbols 2",L"Noto Sans Math"};
++  CHECK(collection->GetFontFamilyCount()==7);
+   for(const auto* name:expected){UINT32 index=0;BOOL exists=FALSE;
+     CHECK(SUCCEEDED(collection->FindFamilyName(name,&index,&exists)));
+     CHECK(exists);
+@@ -42,8 +42,8 @@
+   // fallback, not merely a separately built collection.
+   gfx::win::InitializeDirectWrite();
+   auto manager=skia::DefaultFontMgr();
+-  CHECK(manager);CHECK(manager->countFamilies()==5);
+-  const std::set<std::string> allowed={"Noto Sans","Noto Serif","Noto Sans Mono","Noto Sans SC","Noto Color Emoji"};
++  CHECK(manager);CHECK(manager->countFamilies()==7);
++  const std::set<std::string> allowed={"Noto Sans","Noto Serif","Noto Sans Mono","Noto Sans SC","Noto Color Emoji","Noto Sans Symbols 2","Noto Sans Math"};
+   for(int i=0;i<manager->countFamilies();++i){SkString name;manager->getFamilyName(i,&name);CHECK(allowed.contains(name.c_str()));}
+   auto regular=manager->matchFamilyStyle("Noto Sans",SkFontStyle::Normal());
+   auto italic=manager->matchFamilyStyle("Noto Sans",SkFontStyle::Italic());
+@@ -54,6 +54,13 @@
+   CHECK(chinese);CHECK(emoji);
+   SkString family;chinese->getFamilyName(&family);CHECK(allowed.contains(family.c_str()));
+   emoji->getFamilyName(&family);CHECK(allowed.contains(family.c_str()));
+-  std::puts("{\"enabled\":true,\"families\":5,\"privateGfxFallback\":true,\"stylesAndGlyphLookup\":true}");
++  // Real glyph/fallback lookups: do not accept a non-null .notdef face.
++  for (SkUnichar codepoint : {0x2610,0x2715,0x21bb,0x221b,0x222f}) {
++    auto symbol = manager->matchFamilyStyleCharacter(nullptr,
++        SkFontStyle::Normal(),locale,1,codepoint);
++    CHECK(symbol); CHECK(symbol->unicharToGlyph(codepoint) != 0);
++    symbol->getFamilyName(&family); CHECK(allowed.contains(family.c_str()));
++  }
++  std::puts("{\"enabled\":true,\"families\":7,\"privateGfxFallback\":true,\"stylesAndGlyphLookup\":true}");
+   return 0;
+ }

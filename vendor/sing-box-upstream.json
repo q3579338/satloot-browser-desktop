@@ -1,0 +1,18 @@
+{
+  "tag": "v1.14.3",
+  "source": "https://github.com/SagerNet/sing-box/releases/tag/v1.14.3",
+  "assets": [
+    {
+      "name": "sing-box-1.14.3-windows-amd64-legacy-windows-7.zip",
+      "url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.3/sing-box-1.14.3-windows-amd64-legacy-windows-7.zip",
+      "digest": "sha256:a9c84ad23d31e9cca4d8578c9084bb64b90dd2ccb98e0623a9a7442a19290a1c",
+      "size": 27560952
+    },
+    {
+      "name": "sing-box-1.14.3-windows-amd64.zip",
+      "url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.3/sing-box-1.14.3-windows-amd64.zip",
+      "digest": "sha256:d8b86ef58936dba9230ec6a57ffa4243933f3c14ef4809828b6c553440ed1518",
+      "size": 32853953
+    }
+  ]
+}

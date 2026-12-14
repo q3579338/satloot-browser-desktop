@@ -1,0 +1,31 @@
+diff --git a/third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout.h b/third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout.h
+--- a/third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout.h
++++ b/third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout.h
+@@ -4,9 +4,9 @@
+ #ifndef THIRD_PARTY_BLINK_RENDERER_MODULES_WEBAUDIO_SATLOOT_OFFLINE_AUDIO_READOUT_H_
+ #define THIRD_PARTY_BLINK_RENDERER_MODULES_WEBAUDIO_SATLOOT_OFFLINE_AUDIO_READOUT_H_
+ #include <array>
+-#include <cstring>
+ #include <string>
+ #include <string_view>
++#include "base/bit_cast.h"
+ #include "base/command_line.h"
+ #include "base/containers/span.h"
+ #include "third_party/blink/public/common/switches.h"
+@@ -44,12 +44,11 @@
+   }
+   static_assert(sizeof(float)==sizeof(unsigned));
+   for(unsigned channel=0;channel<channels;++channel)for(float& sample:views[channel]){
+-    unsigned original;
+-    // memcpy, rather than a float arithmetic round-trip, preserves signaling
+-    // NaNs and every zero/subnormal/non-finite payload exactly.
+-    std::memcpy(&original,&sample,sizeof(original));
++    // Bit-casting preserves every payload without pointer-based buffer
++    // access or a float arithmetic round-trip.
++    const unsigned original = base::bit_cast<unsigned>(sample);
+     const unsigned canonical=CanonicalAudioWord(original,salt);
+-    std::memcpy(&sample,&canonical,sizeof(canonical));
++    sample = base::bit_cast<float>(canonical);
+   }
+ }
+ }  // namespace blink::satloot

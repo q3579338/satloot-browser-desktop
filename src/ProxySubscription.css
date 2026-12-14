@@ -1,0 +1,23 @@
+.proxy-subscription{margin-bottom:22px;padding:22px}
+.proxy-subscription-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.proxy-subscription-heading h2{display:flex;align-items:center;gap:8px;margin:0;font-size:17px}
+.proxy-subscription-heading>span,.proxy-subscription-hint,.proxy-subscription-actions>span{color:#817a98;font-size:13px;line-height:1.6}
+.proxy-subscription-form{display:block}
+.proxy-subscription-form>label{display:block;margin-bottom:7px;font-size:13px;color:#514960}
+.proxy-subscription-input-row{display:flex;gap:10px;align-items:stretch}
+.proxy-subscription-input-row input{min-width:0;flex:1;padding:10px 12px;border:1px solid #ded9e9;border-radius:9px;background:#fff;color:#332f43;font-size:14px}
+.proxy-subscription-input-row button{flex-shrink:0;white-space:nowrap}
+.proxy-subscription-hint{margin:8px 0 0}
+.proxy-subscription-error{margin-top:14px;padding:12px 14px;border-radius:9px;background:#fff0e7;color:#8e4e2d;overflow-wrap:anywhere;line-height:1.65}
+.proxy-subscription-preview{margin-top:15px;border:1px solid #e3ddeb;background:#faf8fd;border-radius:10px;padding:15px}
+.proxy-subscription-counts{display:flex;flex-wrap:wrap;gap:10px 18px;font-size:13px;line-height:1.7}
+.proxy-subscription-counts strong{color:#4f426e;font-size:14px}
+.proxy-subscription-counts span{color:#80748f}
+.proxy-subscription-preview details{margin-top:10px;font-size:13px;color:#695975}
+.proxy-subscription-preview summary{cursor:pointer}
+.proxy-subscription-preview ul{max-height:170px;overflow:auto;padding-left:22px;line-height:1.8}
+.proxy-subscription-preview li{overflow-wrap:anywhere}
+.proxy-subscription-actions{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:12px}
+.proxy-subscription-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex-shrink:0}
+.proxy-subscription-success{margin-top:14px;padding:12px 14px;background:#edf6ef;color:#496951;border-radius:9px;line-height:1.7}
+@media(max-width:760px){.proxy-subscription{padding:17px}.proxy-subscription-heading{align-items:flex-start;flex-direction:column;gap:5px}.proxy-subscription-input-row{flex-direction:column}.proxy-subscription-actions{align-items:flex-start;flex-direction:column}.proxy-subscription-actions button{width:100%}}

@@ -1,0 +1,18 @@
+/* Pixels must never participate in flex sizing: changing image dimensions must
+   not resize the viewport and request another image in a layout feedback loop. */
+.browser-surface>.web-frame{position:absolute;inset:0;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
+.web-frame.pressing{outline:1px solid #b3a1cc55;outline-offset:-1px}
+.view-sync-status{position:absolute;bottom:12px;left:12px;right:12px;display:flex;align-items:center;justify-content:center;gap:12px;padding:9px 12px;background:#f4f0fbeF;border:1px solid #e4dced;border-radius:8px;font-size:11px;color:#725e87;z-index:4}
+.view-sync-status button{font-size:11px;padding:5px 9px;white-space:nowrap}
+.browser-link-status{position:absolute;bottom:0;left:0;max-width:80%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 8px;border:1px solid #ded8e8;border-radius:0 5px 0 0;background:#f8f6fc;color:#635370;font-size:11px;pointer-events:none;z-index:2}
+.wallet-buttons{display:flex;align-items:center;gap:2px;margin-left:auto;padding-left:8px;border-left:1px solid #eee8f4;flex-shrink:0}
+.quick-links .wallet-buttons .wallet-icon{position:relative;width:30px;height:30px;padding:5px;display:flex;align-items:center;justify-content:center;background:transparent;border:1px solid transparent;border-radius:7px}
+.wallet-icon img{width:20px;height:20px;object-fit:contain}
+.quick-links .wallet-buttons .wallet-icon:hover,.quick-links .wallet-buttons .wallet-icon.active{background:#eee8f7;border-color:#ddd2ed}
+.wallet-pending-dot{position:absolute;right:3px;top:3px;width:6px;height:6px;border-radius:50%;background:#ce7e3d}
+.quick-links .quick-route{margin-left:6px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.extension-panel{position:absolute;right:8px;top:8px;bottom:8px;width:min(360px,calc(100% - 16px));flex:none;border:1px solid #dfd7e9;border-radius:12px;box-shadow:0 8px 30px #39284c26;overflow:hidden;z-index:4}
+.extension-panel-heading{padding:8px 10px;background:#fff}
+.extension-panel-heading strong{font-size:12px}
+.extension-panel-status{padding:6px 10px;font-size:10px}
+@media(max-width:500px){.extension-panel{right:4px;top:4px;bottom:4px;width:calc(100% - 8px);max-width:360px}.quick-links .quick-route{max-width:100px}.wallet-buttons{padding-left:4px}}

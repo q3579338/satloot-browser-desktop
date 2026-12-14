@@ -1,0 +1,123 @@
+diff --git a/third_party/blink/public/common/switches.h b/third_party/blink/public/common/switches.h
+--- a/third_party/blink/public/common/switches.h
++++ b/third_party/blink/public/common/switches.h
+@@ -44,6 +44,7 @@
+ BLINK_COMMON_EXPORT extern const char
+     kGpuMemoryBufferReadbackFromTextureForceDisabledForDebugging[];
+ BLINK_COMMON_EXPORT extern const char kGpuRasterizationMSAASampleCount[];
++BLINK_COMMON_EXPORT extern const char kSatlootGpuIdentity[];
+ BLINK_COMMON_EXPORT extern const char kForceGpuMemAvailableMb[];
+ BLINK_COMMON_EXPORT extern const char
+     kIntensiveWakeUpThrottlingPolicy_ForceDisable[];
+diff --git a/third_party/blink/common/switches.cc b/third_party/blink/common/switches.cc
+--- a/third_party/blink/common/switches.cc
++++ b/third_party/blink/common/switches.cc
+@@ -11,6 +11,9 @@
+ // TODO(crbug.com/987626): Used by headless. Look for a way not
+ // involving a command line switch.
+ const char kAllowPreCommitInput[] = "allow-pre-commit-input";
++
++// SATLOOT opt-in identity reduction. Missing/invalid values remain native.
++const char kSatlootGpuIdentity[] = "satloot-gpu-identity";
+ 
+ // Minimum time interval (in milliseconds) at which async touchmove events
+ // during scroll will be skipped during rAF signal when throttling is active.
+diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
+--- a/content/browser/renderer_host/render_process_host_impl.cc
++++ b/content/browser/renderer_host/render_process_host_impl.cc
+@@ -3924,6 +3924,7 @@
+       switches::kEnableUnsafeWebGPU,
+       switches::kEnableViewport,
+       switches::kEnableVtune,
++      blink::switches::kSatlootGpuIdentity,
+       switches::kEnableWebGLDeveloperExtensions,
+       switches::kEnableWebGLDraftExtensions,
+       switches::kEnableWebGPUDeveloperFeatures,
+diff --git a/third_party/blink/renderer/modules/webgl/webgl_debug_renderer_info.cc b/third_party/blink/renderer/modules/webgl/webgl_debug_renderer_info.cc
+--- a/third_party/blink/renderer/modules/webgl/webgl_debug_renderer_info.cc
++++ b/third_party/blink/renderer/modules/webgl/webgl_debug_renderer_info.cc
+@@ -24,6 +24,9 @@
+  */
+ 
+ #include "third_party/blink/renderer/modules/webgl/webgl_debug_renderer_info.h"
++#include "third_party/blink/renderer/core/execution_context/execution_context.h"
++#include "third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.h"
++#include "third_party/blink/renderer/platform/privacy/satloot_gpu_identity.h"
+ 
+ namespace blink {
+ 
+@@ -36,8 +39,10 @@
+   return kWebGLDebugRendererInfoName;
+ }
+ 
+-bool WebGLDebugRendererInfo::Supported(WebGLRenderingContextBase*) {
+-  return true;
++bool WebGLDebugRendererInfo::Supported(WebGLRenderingContextBase* context) {
++  const auto* execution_context = context ? context->GetExecutionContext() : nullptr;
++  return !satloot::ReduceGpuIdentityForOrigin(
++      execution_context ? execution_context->GetSecurityOrigin() : nullptr);
+ }
+ 
+ const char* WebGLDebugRendererInfo::ExtensionName() {
+diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
+--- a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
++++ b/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
+@@ -25,6 +25,7 @@
+ #include "third_party/blink/renderer/platform/graphics/gpu/webgpu_callback.h"
+ #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
++#include "third_party/blink/renderer/platform/privacy/satloot_gpu_identity.h"
+ #include "third_party/blink/renderer/platform/wtf/text/format.h"
+ 
+ namespace blink {
+@@ -126,6 +127,17 @@
+ GPUAdapterInfo* GPUAdapter::CreateAdapterInfoForAdapter() {
+   bool is_fallback_adapter = adapter_type_ == wgpu::AdapterType::CPU;
+ 
++  const auto* execution_context = gpu_ ? gpu_->GetExecutionContext() : nullptr;
++  if (satloot::ReduceGpuIdentityForOrigin(
++          execution_context ? execution_context->GetSecurityOrigin() : nullptr)) {
++    // WebGPU explicitly allows empty identifying strings. Keep true subgroup
++    // sizes and fallback status; do not claim another GPU or remove WebGPU.
++    // Both GPUAdapter.info and GPUDevice.adapterInfo use this factory.
++    return MakeGarbageCollected<GPUAdapterInfo>(
++        String(), String(), subgroup_min_size_, subgroup_max_size_,
++        is_fallback_adapter);
++  }
++
+   GPUAdapterInfo* info;
+   if (RuntimeEnabledFeatures::WebGPUDeveloperFeaturesEnabled()) {
+     // If WebGPU developer features have been enabled then provide all available
+diff --git a/third_party/blink/renderer/platform/BUILD.gn b/third_party/blink/renderer/platform/BUILD.gn
+--- a/third_party/blink/renderer/platform/BUILD.gn
++++ b/third_party/blink/renderer/platform/BUILD.gn
+@@ -920,6 +920,7 @@
+     "graphics/color_behavior.h",
+     "graphics/color_space_gamut.cc",
+     "graphics/color_space_gamut.h",
++    "privacy/satloot_gpu_identity.h",
+     "graphics/color_space_profile_data.cc",
+     "graphics/color_space_profile_data.h",
+     "graphics/compositing/adjust_mask_layer_geometry.cc",
+diff --git a/third_party/blink/renderer/platform/privacy/satloot_gpu_identity.h b/third_party/blink/renderer/platform/privacy/satloot_gpu_identity.h
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/renderer/platform/privacy/satloot_gpu_identity.h
+@@ -0,0 +1,17 @@
++// Copyright 2026 The SATLOOT Authors. BSD-style license: kernel-development/LICENSE.
++#ifndef THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_GPU_IDENTITY_H_
++#define THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_GPU_IDENTITY_H_
++
++#include "base/command_line.h"
++#include "third_party/blink/public/common/switches.h"
++#include "third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h"
++
++namespace blink::satloot {
++inline bool ReduceGpuIdentityForOrigin(const SecurityOrigin* origin) {
++  static const bool enabled =
++      base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
++          switches::kSatlootGpuIdentity) == "1";
++  return enabled && FingerprintOriginEligible(origin);
++}
++}  // namespace blink::satloot
++#endif

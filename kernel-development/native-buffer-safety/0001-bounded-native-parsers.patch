@@ -1,0 +1,107 @@
+diff --git a/third_party/blink/renderer/core/frame/satloot_device_caps_core.h b/third_party/blink/renderer/core/frame/satloot_device_caps_core.h
+--- a/third_party/blink/renderer/core/frame/satloot_device_caps_core.h
++++ b/third_party/blink/renderer/core/frame/satloot_device_caps_core.h
+@@ -5,8 +5,10 @@
+ #ifndef THIRD_PARTY_BLINK_RENDERER_CORE_FRAME_SATLOOT_DEVICE_CAPS_CORE_H_
+ #define THIRD_PARTY_BLINK_RENDERER_CORE_FRAME_SATLOOT_DEVICE_CAPS_CORE_H_
+ 
+-// Deliberately dependency-free so the parser and invariants can be checked by
+-// a C++ compiler frontend without first downloading the entire Chromium tree.
++#include <array>
++#include <string_view>
++
++// Bounded standard containers preserve Chromium buffer-safety checks.
+ namespace blink::satloot {
+ 
+ struct DeviceCaps {
+@@ -18,15 +20,14 @@
+ // Wire format: version,core_cap,memory_gib_cap. Zero means native. Malformed,
+ // noncanonical or future versions disable the whole policy, never a subset.
+ // Windows Chromium 156's native memory buckets are 2, 4, 8, 16 and 32 GiB.
+-constexpr DeviceCaps ParseDeviceCaps(const char* text, unsigned length) {
+-  if (!text || length < 5 || length > 16)
++constexpr DeviceCaps ParseDeviceCaps(std::string_view text) {
++  if (text.size() < 5 || text.size() > 16)
+     return {};
+-  unsigned fields[3] = {0, 0, 0};
++  std::array<unsigned, 3> fields = {0, 0, 0};
+   unsigned field = 0;
+   unsigned digits = 0;
+   bool leading_zero = false;
+-  for (unsigned i = 0; i < length; ++i) {
+-    const char value = text[i];
++  for (const char value : text) {
+     if (value == ',') {
+       if (!digits || field >= 2)
+         return {};
+diff --git a/third_party/blink/renderer/core/frame/satloot_device_caps.h b/third_party/blink/renderer/core/frame/satloot_device_caps.h
+--- a/third_party/blink/renderer/core/frame/satloot_device_caps.h
++++ b/third_party/blink/renderer/core/frame/satloot_device_caps.h
+@@ -24,7 +24,7 @@
+             switches::kSatlootDeviceCaps);
+     if (value.size() > 16)
+       return DeviceCaps{};
+-    return ParseDeviceCaps(value.data(), static_cast<unsigned>(value.size()));
++    return ParseDeviceCaps(value);
+   }();
+   return policy;
+ }
+diff --git a/third_party/blink/renderer/core/timezone/satloot_timezone_core.h b/third_party/blink/renderer/core/timezone/satloot_timezone_core.h
+--- a/third_party/blink/renderer/core/timezone/satloot_timezone_core.h
++++ b/third_party/blink/renderer/core/timezone/satloot_timezone_core.h
+@@ -5,18 +5,18 @@
+ #ifndef THIRD_PARTY_BLINK_RENDERER_CORE_TIMEZONE_SATLOOT_TIMEZONE_CORE_H_
+ #define THIRD_PARTY_BLINK_RENDERER_CORE_TIMEZONE_SATLOOT_TIMEZONE_CORE_H_
+ 
++#include <string_view>
++
+ namespace blink::satloot {
+ 
+-struct TimeZoneIdSpan {
+-  const char* data = nullptr;
+-  unsigned size = 0;
+-};
++using TimeZoneIdSpan = std::string_view;
+ 
+ // This validates only the bounded, versioned wire syntax. ICU must additionally
+ // recognize the result as a system (IANA) zone; a syntactically valid name alone
+ // must never be accepted as an applied timezone policy.
+-constexpr TimeZoneIdSpan ParseTimeZoneSwitch(const char* value, unsigned size) {
+-  if (!value || size < 3 || size > 98 || value[0] != '1' || value[1] != ',')
++constexpr TimeZoneIdSpan ParseTimeZoneSwitch(std::string_view value) {
++  const auto size = value.size();
++  if (size < 3 || size > 98 || value[0] != '1' || value[1] != ',')
+     return {};
+   if (value[2] == '/' || value[size - 1] == '/')
+     return {};
+@@ -29,7 +29,7 @@
+     if (c == '/' && value[i - 1] == '/')
+       return {};
+   }
+-  return {value + 2, size - 2};
++  return value.substr(2);
+ }
+ 
+ }  // namespace blink::satloot
+diff --git a/third_party/blink/renderer/core/timezone/satloot_timezone.h b/third_party/blink/renderer/core/timezone/satloot_timezone.h
+--- a/third_party/blink/renderer/core/timezone/satloot_timezone.h
++++ b/third_party/blink/renderer/core/timezone/satloot_timezone.h
+@@ -17,15 +17,14 @@
+ inline String CanonicalTimeZoneFromSwitch(std::string_view wire) {
+   if (wire.size() > 98)
+     return String();
+-  const TimeZoneIdSpan id =
+-      ParseTimeZoneSwitch(wire.data(), static_cast<unsigned>(wire.size()));
+-  if (!id.data)
++  const TimeZoneIdSpan id = ParseTimeZoneSwitch(wire);
++  if (id.empty())
+     return String();
+   UErrorCode status = U_ZERO_ERROR;
+   UBool system_id = false;
+   icu::UnicodeString canonical;
+   icu::TimeZone::getCanonicalID(
+-      icu::UnicodeString(id.data, static_cast<int32_t>(id.size), US_INV),
++      icu::UnicodeString(id.data(), static_cast<int32_t>(id.size()), US_INV),
+       canonical, system_id, status);
+   // Reject unknown zones and ICU's custom GMT offset syntax. Policy uses the
+   // bundled ICU IANA database, including its real historical and DST rules.

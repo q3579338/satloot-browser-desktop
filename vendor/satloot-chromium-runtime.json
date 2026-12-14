@@ -1,0 +1,42 @@
+{
+  "edition": "satloot-chromium",
+  "name": "SATLOOT Chromium",
+  "version": "156.0.8078.48",
+  "state": "compiled-and-runtime-verified",
+  "sourceCommit": "d0c02bfad08ec92a6ffcf989e53cd995e6381a4c",
+  "capabilities": [
+    "device-caps-v1",
+    "fixed-timezone-v1",
+    "canvas-readout-v1",
+    "webgl-readout-v1",
+    "audio-readout-v1",
+    "gpu-identity-v1",
+    "font-pack-v1",
+    "screen-size-v1",
+    "origin-exceptions-v1",
+    "proxy-dns-guard-v1",
+    "virtual-hardware-v1"
+  ],
+  "virtualHardware": {
+    "capability": "virtual-hardware-v1",
+    "catalogSHA256": "b8c9dc0acc245e82b8e43c5d5a35508ca666a6ea01329153bc8b954b3a43d279",
+    "gpuPresetIds": [
+      "nvidia-rtx-4070",
+      "nvidia-rtx-4080",
+      "nvidia-rtx-4070-ti-super"
+    ],
+    "runtimeReportSHA256": "9226fa3b4d939f118427cfae3d36dc4e940f70c0f08ab5faed35e6cb997db1f6"
+  },
+  "proxyDnsGuard": {
+    "capability": "proxy-dns-guard-v1",
+    "patchSHA256": "81d272f42e0744d776e7ea5947b73c0087fee0a9af2105be2a4d035755ed7a7f",
+    "wireFormat": "1,canonical-literal-ip",
+    "runtimeReportSHA256": "4a96ab269b6949cd1bbd4de80a4dfa2f5ea29c86804cfbb88e51b7d80be727ae"
+  },
+  "executable": "satloot-chromium/chrome.exe",
+  "manifest": "satloot-chromium/runtime-manifest.json",
+  "manifestSha256": "8355c036a74691a14450c4cfc73c8379346ae3f5ac02ef4087a7def848c9e2c3",
+  "autoUpdate": false,
+  "updaterIncluded": false,
+  "updatePolicy": "manual-pinned"
+}

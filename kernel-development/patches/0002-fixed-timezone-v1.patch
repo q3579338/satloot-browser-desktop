@@ -1,0 +1,225 @@
+# Origin: SATLOOT-authored; original Chromium notices retained.
+# Chromium base: d0c02bfad08ec92a6ffcf989e53cd995e6381a4c
+# Requires: 0001-device-caps-v1.patch
+# State: source patch only; Chromium/ICU tests not compiled or run.
+# Scope: immutable ICU system timezone before renderer script startup.
+
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -3196,6 +3196,7 @@
+         autofill::switches::kIgnoreAutocompleteOffForAutofill,
+         autofill::switches::kShowAutofillSignatures,
+         blink::switches::kSatlootDeviceCaps,
++        blink::switches::kSatlootTimeZone,
+ #if BUILDFLAG(IS_CHROMEOS)
+         ash::switches::kShortMergeSessionTimeoutForTest,  // For tests only.
+ #endif
+diff --git a/third_party/blink/common/switches.cc b/third_party/blink/common/switches.cc
+--- a/third_party/blink/common/switches.cc
++++ b/third_party/blink/common/switches.cc
+@@ -158,6 +158,9 @@
+ // Malformed or unsupported versions leave both original getters unchanged.
+ const char kSatlootDeviceCaps[] = "satloot-device-caps";
+ 
++// Immutable process-lifetime IANA timezone. Wire format: 1,Area/Location.
++const char kSatlootTimeZone[] = "satloot-timezone";
++
+ // Visibly render a border around paint rects in the web page to help debug
+ // and study painting behavior.  Unlike "show-paint-rects", this only visualizes
+ // new contentful paints for each element (e.g. for LCP).
+diff --git a/third_party/blink/public/common/switches.h b/third_party/blink/public/common/switches.h
+--- a/third_party/blink/public/common/switches.h
++++ b/third_party/blink/public/common/switches.h
+@@ -59,6 +59,7 @@
+ BLINK_COMMON_EXPORT extern const char kMinHeightForGpuRasterTile[];
+ BLINK_COMMON_EXPORT extern const char kNetworkQuietTimeout[];
+ BLINK_COMMON_EXPORT extern const char kSatlootDeviceCaps[];
++BLINK_COMMON_EXPORT extern const char kSatlootTimeZone[];
+ BLINK_COMMON_EXPORT extern const char kShowContentfulPaintRects[];
+ BLINK_COMMON_EXPORT extern const char kShowLayoutShiftRegions[];
+ BLINK_COMMON_EXPORT extern const char kShowPaintRects[];
+diff --git a/third_party/blink/renderer/core/BUILD.gn b/third_party/blink/renderer/core/BUILD.gn
+--- a/third_party/blink/renderer/core/BUILD.gn
++++ b/third_party/blink/renderer/core/BUILD.gn
+@@ -1570,6 +1570,7 @@
+   sources += rebase_path(blink_core_tests_style, "", "style")
+   sources += rebase_path(blink_core_tests_svg, "", "svg")
+   sources += rebase_path(blink_core_tests_timing, "", "timing")
++  sources += [ "timezone/satloot_timezone_test.cc" ]
+   sources += rebase_path(blink_core_tests_trustedtypes, "", "trustedtypes")
+   sources += rebase_path(blink_core_tests_typed_arrays, "", "typed_arrays")
+   sources += rebase_path(blink_core_tests_url, "", "url")
+diff --git a/third_party/blink/renderer/core/timezone/build.gni b/third_party/blink/renderer/core/timezone/build.gni
+--- a/third_party/blink/renderer/core/timezone/build.gni
++++ b/third_party/blink/renderer/core/timezone/build.gni
+@@ -5,4 +5,6 @@
+ blink_core_sources_timezone = [
+   "timezone_controller.cc",
+   "timezone_controller.h",
++  "satloot_timezone.h",
++  "satloot_timezone_core.h",
+ ]
+diff --git a/third_party/blink/renderer/core/timezone/satloot_timezone.h b/third_party/blink/renderer/core/timezone/satloot_timezone.h
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/renderer/core/timezone/satloot_timezone.h
+@@ -0,0 +1,39 @@
++// Copyright 2026 The SATLOOT Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in kernel-development/LICENSE.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_TIMEZONE_SATLOOT_TIMEZONE_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_TIMEZONE_SATLOOT_TIMEZONE_H_
++
++#include <string_view>
++
++#include "third_party/blink/renderer/core/timezone/satloot_timezone_core.h"
++#include "third_party/blink/renderer/platform/wtf/text/unicode_string.h"
++#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
++#include "third_party/icu/source/i18n/unicode/timezone.h"
++
++namespace blink::satloot {
++
++inline String CanonicalTimeZoneFromSwitch(std::string_view wire) {
++  if (wire.size() > 98)
++    return String();
++  const TimeZoneIdSpan id =
++      ParseTimeZoneSwitch(wire.data(), static_cast<unsigned>(wire.size()));
++  if (!id.data)
++    return String();
++  UErrorCode status = U_ZERO_ERROR;
++  UBool system_id = false;
++  icu::UnicodeString canonical;
++  icu::TimeZone::getCanonicalID(
++      icu::UnicodeString(id.data, static_cast<int32_t>(id.size), US_INV),
++      canonical, system_id, status);
++  // Reject unknown zones and ICU's custom GMT offset syntax. Policy uses the
++  // bundled ICU IANA database, including its real historical and DST rules.
++  if (U_FAILURE(status) || !system_id || canonical.isEmpty())
++    return String();
++  return String(unicode::ToSpan(canonical));
++}
++
++}  // namespace blink::satloot
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_TIMEZONE_SATLOOT_TIMEZONE_H_
+diff --git a/third_party/blink/renderer/core/timezone/satloot_timezone_core.h b/third_party/blink/renderer/core/timezone/satloot_timezone_core.h
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/renderer/core/timezone/satloot_timezone_core.h
+@@ -0,0 +1,37 @@
++// Copyright 2026 The SATLOOT Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in kernel-development/LICENSE.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_TIMEZONE_SATLOOT_TIMEZONE_CORE_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_TIMEZONE_SATLOOT_TIMEZONE_CORE_H_
++
++namespace blink::satloot {
++
++struct TimeZoneIdSpan {
++  const char* data = nullptr;
++  unsigned size = 0;
++};
++
++// This validates only the bounded, versioned wire syntax. ICU must additionally
++// recognize the result as a system (IANA) zone; a syntactically valid name alone
++// must never be accepted as an applied timezone policy.
++constexpr TimeZoneIdSpan ParseTimeZoneSwitch(const char* value, unsigned size) {
++  if (!value || size < 3 || size > 98 || value[0] != '1' || value[1] != ',')
++    return {};
++  if (value[2] == '/' || value[size - 1] == '/')
++    return {};
++  for (unsigned i = 2; i < size; ++i) {
++    const char c = value[i];
++    if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
++          (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '+' ||
++          c == '/'))
++      return {};
++    if (c == '/' && value[i - 1] == '/')
++      return {};
++  }
++  return {value + 2, size - 2};
++}
++
++}  // namespace blink::satloot
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_TIMEZONE_SATLOOT_TIMEZONE_CORE_H_
+diff --git a/third_party/blink/renderer/core/timezone/satloot_timezone_test.cc b/third_party/blink/renderer/core/timezone/satloot_timezone_test.cc
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/renderer/core/timezone/satloot_timezone_test.cc
+@@ -0,0 +1,28 @@
++// Copyright 2026 The SATLOOT Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in kernel-development/LICENSE.
++
++#include "third_party/blink/renderer/core/timezone/satloot_timezone.h"
++
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace blink::satloot {
++
++TEST(SatlootTimeZoneTest, ValidatesAgainstBundledIcuSystemZoneDatabase) {
++  EXPECT_EQ(CanonicalTimeZoneFromSwitch("1,Asia/Shanghai"), "Asia/Shanghai");
++  EXPECT_EQ(CanonicalTimeZoneFromSwitch("1,America/New_York"),
++            "America/New_York");
++  EXPECT_EQ(CanonicalTimeZoneFromSwitch("1,UTC"), "Etc/UTC");
++  EXPECT_EQ(CanonicalTimeZoneFromSwitch("1,US/Eastern"), "America/New_York");
++}
++
++TEST(SatlootTimeZoneTest, RejectsUnknownOrCustomZonesAndMalformedWire) {
++  for (const char* wire : {"", "Asia/Shanghai", "2,Asia/Shanghai",
++                           "1,Mars/Olympus", "1,Etc/Unknown", "1,GMT+05:30",
++                           "1,GMT+0530", "1,../Asia/Shanghai",
++                           "1,Asia/Shanghai,--no-sandbox", "1,Asia//Shanghai"}) {
++    EXPECT_TRUE(CanonicalTimeZoneFromSwitch(wire).empty()) << wire;
++  }
++}
++
++}  // namespace blink::satloot
+diff --git a/third_party/blink/renderer/core/timezone/timezone_controller.cc b/third_party/blink/renderer/core/timezone/timezone_controller.cc
+--- a/third_party/blink/renderer/core/timezone/timezone_controller.cc
++++ b/third_party/blink/renderer/core/timezone/timezone_controller.cc
+@@ -6,6 +6,9 @@
+ 
+ #include "base/command_line.h"
+ #include "base/feature_list.h"
++#include "base/no_destructor.h"
++
++#include <utility>
+ #include "mojo/public/cpp/bindings/pending_remote.h"
+ #include "mojo/public/cpp/bindings/remote.h"
+ #include "third_party/blink/public/common/features.h"
+@@ -19,6 +22,7 @@
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/page/page.h"
++#include "third_party/blink/renderer/core/timezone/satloot_timezone.h"
+ #include "third_party/blink/renderer/core/workers/worker_backing_thread.h"
+ #include "third_party/blink/renderer/core/workers/worker_or_worklet_global_scope.h"
+ #include "third_party/blink/renderer/core/workers/worker_thread.h"
+@@ -105,6 +109,22 @@
+ 
+ // static
+ void TimeZoneController::Init() {
++  // CoreInitializer calls this before V8 main-isolate creation and before any
++  // page/worker scripts. Keep the exclusive native override alive for this
++  // renderer process, including worker-only renderers. No page JS is replaced.
++  static const base::NoDestructor<std::unique_ptr<TimeZoneOverride>>
++      process_timezone_override([]() -> std::unique_ptr<TimeZoneOverride> {
++        const String timezone = satloot::CanonicalTimeZoneFromSwitch(
++            base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
++                switches::kSatlootTimeZone));
++        if (timezone.empty())
++          return nullptr;
++        auto result = SetTimeZoneOverride(timezone);
++        return std::move(result.handle);
++      }());
++  // The held handle means host-zone changes cannot overwrite this policy;
++  // DevTools receives the existing override status instead of a second writer.
++  (void)process_timezone_override;
+   if (base::CommandLine::ForCurrentProcess()->HasSwitch(
+           blink::switches::kTopChromeWebUI) &&
+       base::FeatureList::IsEnabled(features::kWebUIBypassMojoConnections)) {

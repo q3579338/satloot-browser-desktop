@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="540" viewBox="0 0 1280 540" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">SATLOOT Browser</title>
+  <desc id="desc">产品功能示意：左侧管理独立环境，右侧按项目整理标签组、任务进度和执行记录。不是实际程序截图。</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="540" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F0ECFA"/>
+      <stop offset="1" stop-color="#F7F9FC"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="16" flood-color="#342B50" flood-opacity="0.07"/>
+    </filter>
+  </defs>
+  <rect width="1280" height="540" rx="24" fill="url(#bg)"/>
+  <g font-family="Segoe UI, Microsoft YaHei, PingFang SC, sans-serif">
+    <rect x="48" y="48" width="48" height="48" rx="14" fill="#776197"/>
+    <text x="72" y="82" text-anchor="middle" fill="white" font-size="32" font-weight="700">S</text>
+    <text x="114" y="80" fill="#322B41" font-size="30" font-weight="700" letter-spacing="1">SATLOOT</text>
+    <text x="50" y="151" fill="#322B41" font-size="34" font-weight="700">每个项目，都有自己的位置。</text>
+    <text x="50" y="190" fill="#786D8B" font-size="20">独立环境 · 项目工作台 · 本机自动化</text>
+    <g filter="url(#shadow)">
+      <rect x="48" y="224" width="1184" height="272" rx="16" fill="white" stroke="#E1DBEB"/>
+    </g>
+    <path d="M278 225V495" stroke="#EAE5F1"/>
+    <text x="72" y="263" fill="#8C809C" font-size="14">浏览器环境</text>
+    <rect x="64" y="282" width="198" height="42" rx="10" fill="#F0EBF7"/>
+    <circle cx="84" cy="303" r="4" fill="#8DA98C"/>
+    <text x="100" y="309" fill="#625077" font-size="16" font-weight="600">工作环境</text>
+    <circle cx="84" cy="354" r="4" fill="#8DA98C"/>
+    <text x="100" y="360" fill="#776D85" font-size="16">个人环境</text>
+    <circle cx="84" cy="405" r="4" fill="#BBB2C8"/>
+    <text x="100" y="411" fill="#776D85" font-size="16">测试环境</text>
+    <text x="73" y="470" fill="#9A90A5" font-size="13">登录资料按环境保存</text>
+    <rect x="302" y="246" width="132" height="34" rx="9" fill="#F0EBF7"/>
+    <text x="368" y="269" text-anchor="middle" fill="#70548A" font-size="15" font-weight="600">项目工作台</text>
+    <text x="458" y="269" fill="#94889F" font-size="15">任务与执行记录</text>
+    <rect x="302" y="302" width="282" height="168" rx="12" fill="#FDFCFF" stroke="#E8E1F0"/>
+    <rect x="604" y="302" width="282" height="168" rx="12" fill="#FDFCFF" stroke="#E8E1F0"/>
+    <rect x="906" y="302" width="302" height="168" rx="12" fill="#F9FBF9" stroke="#E0E9DF"/>
+    <text x="322" y="334" fill="#41364E" font-size="18" font-weight="600">产品开发</text>
+    <text x="624" y="334" fill="#41364E" font-size="18" font-weight="600">网站巡检</text>
+    <text x="926" y="334" fill="#476047" font-size="18" font-weight="600">最近进展</text>
+    <text x="322" y="367" fill="#8A7C98" font-size="14">独立标签组 · 运行中</text>
+    <text x="624" y="367" fill="#8A7C98" font-size="14">独立标签组 · 等待处理</text>
+    <text x="926" y="367" fill="#758775" font-size="14">保留处理结果与下一步</text>
+    <rect x="322" y="390" width="240" height="6" rx="3" fill="#EEE9F5"/>
+    <rect x="322" y="390" width="152" height="6" rx="3" fill="#B2A0C8"/>
+    <rect x="624" y="390" width="240" height="6" rx="3" fill="#EEE9F5"/>
+    <rect x="624" y="390" width="64" height="6" rx="3" fill="#C9BCD9"/>
+    <text x="322" y="444" fill="#8D7BA1" font-size="14">打开页面</text>
+    <text x="624" y="444" fill="#8D7BA1" font-size="14">查看任务</text>
+    <text x="926" y="410" fill="#758775" font-size="14">需要时暂停接手</text>
+    <text x="926" y="444" fill="#758775" font-size="14">处理后继续工作</text>
+    <text x="1228" y="524" text-anchor="end" fill="#A79AAF" font-size="12">功能示意，非程序截图</text>
+  </g>
+</svg>

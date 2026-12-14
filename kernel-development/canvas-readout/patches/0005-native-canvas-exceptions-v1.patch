@@ -1,0 +1,325 @@
+# Origin: SATLOOT-authored; original Chromium notices retained.
+# Chromium base: d0c02bfad08ec92a6ffcf989e53cd995e6381a4c
+# Requires: 0004-native-canvas-png-v1.patch
+# Scope: versioned configurable Canvas exceptions; invalid wire retains native.
+# State: native source implementation; full Chromium build/runtime pending.
+
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -3198,6 +3198,7 @@
+         blink::switches::kSatlootDeviceCaps,
+         blink::switches::kSatlootTimeZone,
+         blink::switches::kSatlootCanvasReadout,
++        blink::switches::kSatlootCanvasExceptions,
+ #if BUILDFLAG(IS_CHROMEOS)
+         ash::switches::kShortMergeSessionTimeoutForTest,  // For tests only.
+ #endif
+diff --git a/third_party/blink/common/switches.cc b/third_party/blink/common/switches.cc
+--- a/third_party/blink/common/switches.cc
++++ b/third_party/blink/common/switches.cc
+@@ -165,6 +165,9 @@
+ // Absent/malformed input preserves native pixel readouts.
+ const char kSatlootCanvasReadout[] = "satloot-canvas-readout";
+ 
++// Missing: default login exceptions. Explicit 1, means no exceptions.
++const char kSatlootCanvasExceptions[] = "satloot-canvas-exceptions";
++
+ // Visibly render a border around paint rects in the web page to help debug
+ // and study painting behavior.  Unlike "show-paint-rects", this only visualizes
+ // new contentful paints for each element (e.g. for LCP).
+diff --git a/third_party/blink/public/common/switches.h b/third_party/blink/public/common/switches.h
+--- a/third_party/blink/public/common/switches.h
++++ b/third_party/blink/public/common/switches.h
+@@ -61,6 +61,7 @@
+ BLINK_COMMON_EXPORT extern const char kSatlootDeviceCaps[];
+ BLINK_COMMON_EXPORT extern const char kSatlootTimeZone[];
+ BLINK_COMMON_EXPORT extern const char kSatlootCanvasReadout[];
++BLINK_COMMON_EXPORT extern const char kSatlootCanvasExceptions[];
+ BLINK_COMMON_EXPORT extern const char kShowContentfulPaintRects[];
+ BLINK_COMMON_EXPORT extern const char kShowLayoutShiftRegions[];
+ BLINK_COMMON_EXPORT extern const char kShowPaintRects[];
+diff --git a/third_party/blink/renderer/platform/BUILD.gn b/third_party/blink/renderer/platform/BUILD.gn
+--- a/third_party/blink/renderer/platform/BUILD.gn
++++ b/third_party/blink/renderer/platform/BUILD.gn
+@@ -1622,6 +1622,8 @@
+     "privacy/satloot_canvas_readout.h",
+     "privacy/satloot_canvas_png_readout.h",
+     "privacy/satloot_canvas_readout_core.h",
++    "privacy/satloot_canvas_exceptions.h",
++    "privacy/satloot_canvas_exceptions_core.h",
+     "weborigin/security_policy.cc",
+     "weborigin/security_policy.h",
+     "webrtc/convert_to_webrtc_video_frame_buffer.cc",
+@@ -2432,6 +2434,7 @@
+     "weborigin/scheme_registry_test.cc",
+     "weborigin/security_origin_test.cc",
+     "privacy/satloot_canvas_readout_test.cc",
++    "privacy/satloot_canvas_exceptions_test.cc",
+     "privacy/satloot_canvas_png_readout_test.cc",
+     "weborigin/security_policy_test.cc",
+     "webrtc/convert_to_webrtc_video_frame_buffer_test.cc",
+diff --git a/third_party/blink/renderer/platform/privacy/satloot_canvas_exceptions.h b/third_party/blink/renderer/platform/privacy/satloot_canvas_exceptions.h
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/renderer/platform/privacy/satloot_canvas_exceptions.h
+@@ -0,0 +1,46 @@
++// Copyright 2026 The SATLOOT Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in kernel-development/LICENSE.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_CANVAS_EXCEPTIONS_H_
++#define THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_CANVAS_EXCEPTIONS_H_
++
++#include <string>
++#include <string_view>
++#include <utility>
++
++#include "base/command_line.h"
++#include "base/logging.h"
++#include "base/no_destructor.h"
++#include "third_party/blink/public/common/switches.h"
++#include "third_party/blink/renderer/platform/privacy/satloot_canvas_exceptions_core.h"
++
++namespace blink::satloot {
++
++// Native-only diagnostic state. No seed, command line, exception list or
++// writable control is installed on Window/Worker JavaScript objects.
++struct CanvasExceptionsPolicy {
++  std::string wire;
++  CanvasExceptionsState state;
++};
++
++inline const CanvasExceptionsPolicy& RendererCanvasExceptionsPolicy() {
++  static const base::NoDestructor<CanvasExceptionsPolicy> policy([] {
++    const auto* command = base::CommandLine::ForCurrentProcess();
++    std::string wire =
++        command->GetSwitchValueASCII(switches::kSatlootCanvasExceptions);
++    const auto state = ParseCanvasExceptionsWire(
++        std::string_view(wire),
++        command->HasSwitch(switches::kSatlootCanvasExceptions));
++    if (!state.valid) {
++      LOG(ERROR) << "SATLOOT_CANVAS_POLICY_INVALID_EXCEPTIONS: native readout "
++                    "retained";
++    }
++    return CanvasExceptionsPolicy{std::move(wire), state};
++  }());
++  return *policy;
++}
++
++}  // namespace blink::satloot
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_CANVAS_EXCEPTIONS_H_
+diff --git a/third_party/blink/renderer/platform/privacy/satloot_canvas_exceptions_core.h b/third_party/blink/renderer/platform/privacy/satloot_canvas_exceptions_core.h
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/renderer/platform/privacy/satloot_canvas_exceptions_core.h
+@@ -0,0 +1,114 @@
++// Copyright 2026 The SATLOOT Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in kernel-development/LICENSE.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_CANVAS_EXCEPTIONS_CORE_H_
++#define THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_CANVAS_EXCEPTIONS_CORE_H_
++
++#include "third_party/blink/renderer/platform/privacy/satloot_canvas_readout_core.h"
++
++namespace blink::satloot {
++
++struct CanvasExceptionsState {
++  bool valid = false;
++  bool defaults = false;
++  unsigned count = 0;
++};
++
++// Missing switch means compatibility defaults. An explicit "1," means no
++// exceptions. Canonical ASCII/punycode DNS labels only, matching product
++// normalization; the native parser never attempts locale-dependent IDN repair.
++template <typename Text>
++constexpr CanvasExceptionsState ParseCanvasExceptionsWire(const Text& value,
++                                                          bool present) {
++  if (!present)
++    return {true, true, 4};
++  if (value.size() < 2 || value.size() > 12701 || value[0] != '1' ||
++      value[1] != ',') {
++    return {};
++  }
++  if (value.size() == 2)
++    return {true, false, 0};
++  unsigned count = 0;
++  unsigned begin = 2;
++  while (begin < value.size()) {
++    unsigned end = begin;
++    unsigned label_length = 0;
++    bool last_hyphen = false;
++    for (; end < value.size() && value[end] != ','; ++end) {
++      const char ch = value[end];
++      if (ch == '.') {
++        if (!label_length || last_hyphen)
++          return {};
++        label_length = 0;
++        continue;
++      }
++      if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') ||
++            ch == '-') ||
++          (!label_length && ch == '-')) {
++        return {};
++      }
++      last_hyphen = ch == '-';
++      if (++label_length > 63)
++        return {};
++    }
++    if (!label_length || last_hyphen || end - begin > 253 || ++count > 50)
++      return {};
++    // The product emits a de-duplicated list. Reject noncanonical duplicate
++    // wires instead of hiding a count mismatch in native diagnostics.
++    unsigned prior_begin = 2;
++    while (prior_begin < begin) {
++      unsigned prior_end = prior_begin;
++      while (prior_end < begin && value[prior_end] != ',')
++        ++prior_end;
++      if (prior_end - prior_begin == end - begin) {
++        bool same = true;
++        for (unsigned i = 0; i < end - begin; ++i)
++          same = same && value[prior_begin + i] == value[begin + i];
++        if (same)
++          return {};
++      }
++      prior_begin = prior_end + 1;
++    }
++    if (end == value.size())
++      return {true, false, count};
++    begin = end + 1;
++  }
++  // Trailing comma / empty final domain is invalid, not an empty-list request.
++  return {};
++}
++
++template <typename Host, typename Text>
++constexpr bool CanvasHostExemptFromWire(const Host& host,
++                                        const Text& wire,
++                                        CanvasExceptionsState state) {
++  if (!state.valid)
++    return true;
++  if (state.defaults)
++    return CanvasLoginHostExempt(host);
++  auto host_length = host.size();
++  if (host_length && host[host_length - 1] == '.')
++    --host_length;
++  unsigned begin = 2;
++  while (begin < wire.size()) {
++    unsigned end = begin;
++    while (end < wire.size() && wire[end] != ',')
++      ++end;
++    const unsigned length = end - begin;
++    if (host_length >= length &&
++        (host_length == length || host[host_length - length - 1] == '.')) {
++      bool same = true;
++      for (unsigned i = 0; i < length; ++i)
++        same = same && CanvasAsciiLower(host[host_length - length + i]) ==
++                           wire[begin + i];
++      if (same)
++        return true;
++    }
++    begin = end + 1;
++  }
++  return false;
++}
++
++}  // namespace blink::satloot
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_CANVAS_EXCEPTIONS_CORE_H_
+diff --git a/third_party/blink/renderer/platform/privacy/satloot_canvas_exceptions_test.cc b/third_party/blink/renderer/platform/privacy/satloot_canvas_exceptions_test.cc
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/renderer/platform/privacy/satloot_canvas_exceptions_test.cc
+@@ -0,0 +1,38 @@
++// Copyright 2026 The SATLOOT Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in kernel-development/LICENSE.
++#include "third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h"
++
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace blink::satloot {
++namespace {
++
++CanvasExceptionsPolicy ExplicitExceptions(std::string wire) {
++  const auto state = ParseCanvasExceptionsWire(std::string_view(wire), true);
++  return {std::move(wire), state};
++}
++
++TEST(SatlootCanvasExceptionsTest, OriginEligibilityDoesNotRequireCanvasSeed) {
++  const auto google =
++      SecurityOrigin::CreateFromString(String("https://accounts.google.com"));
++  const auto inherited = google->IsolatedCopy();
++  const auto site =
++      SecurityOrigin::CreateFromString(String("https://example.test"));
++  const auto opaque = SecurityOrigin::CreateUniqueOpaque();
++  const auto empty = ExplicitExceptions("1,");
++  const auto custom = ExplicitExceptions("1,example.test");
++  const auto malformed = ExplicitExceptions("1,EXAMPLE.test");
++  EXPECT_TRUE(FingerprintOriginEligible(google.get(), empty));
++  EXPECT_TRUE(FingerprintOriginEligible(inherited.get(), empty));
++  EXPECT_FALSE(FingerprintOriginEligible(site.get(), custom));
++  EXPECT_TRUE(FingerprintOriginEligible(google.get(), custom));
++  EXPECT_FALSE(FingerprintOriginEligible(site.get(), malformed));
++  EXPECT_FALSE(FingerprintOriginEligible(opaque.get(), empty));
++  EXPECT_FALSE(FingerprintOriginEligible(nullptr, empty));
++  // Canvas is still native when its separate feature/seed policy is disabled.
++  EXPECT_FALSE(CanvasReadoutSaltForSecurityOrigin(google.get(), {}, empty));
++}
++
++}  // namespace
++}  // namespace blink::satloot
+diff --git a/third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h b/third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h
+--- a/third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h
++++ b/third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h
+@@ -14,6 +14,7 @@
+ #include "base/containers/span.h"
+ #include "third_party/blink/public/common/switches.h"
+ #include "third_party/blink/renderer/platform/privacy/satloot_canvas_readout_core.h"
++#include "third_party/blink/renderer/platform/privacy/satloot_canvas_exceptions.h"
+ #include "third_party/blink/renderer/platform/weborigin/security_origin.h"
+ 
+ namespace blink::satloot {
+@@ -31,19 +32,29 @@
+   return policy;
+ }
+ 
++// Origin eligibility is independent of any feature switch or Canvas seed.
++// Other native features can reuse the same immutable compatibility exceptions.
++inline bool FingerprintOriginEligible(
++    const SecurityOrigin* origin,
++    const CanvasExceptionsPolicy& exceptions = RendererCanvasExceptionsPolicy()) {
++  if (!exceptions.state.valid || !origin || origin->IsOpaque() ||
++      (origin->Protocol() != "http" && origin->Protocol() != "https")) {
++    return false;
++  }
++  const std::string host = origin->Host().Utf8();
++  return !CanvasHostExemptFromWire(std::string_view(host),
++                                  std::string_view(exceptions.wire),
++                                  exceptions.state);
++}
++
+ inline std::optional<unsigned> CanvasReadoutSaltForSecurityOrigin(
+     const SecurityOrigin* origin,
+-    CanvasReadoutPolicy policy) {
+-  if (!policy.enabled || !origin || origin->IsOpaque() ||
+-      (origin->Protocol() != "http" && origin->Protocol() != "https")) {
++    CanvasReadoutPolicy policy,
++    const CanvasExceptionsPolicy& exceptions = RendererCanvasExceptionsPolicy()) {
++  if (!policy.enabled || !FingerprintOriginEligible(origin, exceptions))
+     return std::nullopt;
+-  }
+-  const std::string host = origin->Host().Utf8();
+-  if (CanvasLoginHostExempt(std::string_view(host)))
+-    return std::nullopt;
+-  // Use the security origin, never a script-supplied URL or top-frame URL.
+-  // Inherited about:blank/srcdoc/blob origins naturally retain their owner;
+-  // opaque/null, extension and local-file contexts keep native readouts.
++  // Use the real SecurityOrigin. Inherited frames/worker blob URLs retain their
++  // effective HTTP(S) origin; opaque/file/extension contexts stay native.
+   const std::string serialized_origin = origin->ToString().Utf8();
+   return CanvasSaltForOrigin(policy, std::string_view(serialized_origin));
+ }

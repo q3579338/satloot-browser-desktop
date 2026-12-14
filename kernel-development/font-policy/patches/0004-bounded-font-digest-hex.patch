@@ -1,0 +1,20 @@
+diff --git a/ui/gfx/win/satloot_font_pack.cc b/ui/gfx/win/satloot_font_pack.cc
+--- a/ui/gfx/win/satloot_font_pack.cc
++++ b/ui/gfx/win/satloot_font_pack.cc
+@@ -4,6 +4,7 @@
+ #include <wrl/client.h>
+ #include <array>
+ #include <string>
++#include <string_view>
+ #include <vector>
+ #include "base/check.h"
+ #include "base/check_op.h"
+@@ -57,7 +58,7 @@
+   if(hash)BCryptDestroyHash(hash);
+   BCryptCloseAlgorithmProvider(algorithm,0);
+   if(!success)return E_FAIL;
+-  constexpr char hex[]="0123456789abcdef";
++  constexpr std::string_view hex="0123456789abcdef";
+   std::string actual;actual.reserve(64);
+   for(UCHAR byte:digest){actual.push_back(hex[byte>>4]);actual.push_back(hex[byte&15]);}
+   return actual==asset.sha256?S_OK:E_FAIL;

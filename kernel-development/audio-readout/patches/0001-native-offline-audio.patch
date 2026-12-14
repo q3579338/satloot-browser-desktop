@@ -1,0 +1,209 @@
+diff --git a/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc b/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
+--- a/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
++++ b/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
+@@ -24,6 +24,7 @@
+  */
+ 
+ #include "third_party/blink/renderer/modules/webaudio/offline_audio_context.h"
++#include "third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout.h"
+ 
+ #include "base/metrics/histogram_functions.h"
+ #include "base/metrics/histogram_macros.h"
+@@ -444,6 +445,10 @@
+ 
+     // Call the offline rendering completion event listener and resolve the
+     // promise too.
++    // Canonicalize exactly once, before any script can observe or mutate it.
++    // Event and Promise below keep the very same native AudioBuffer.
++    satloot::ProtectCompletedOfflineAudioBuffer(
++        GetExecutionContext()->GetSecurityOrigin(), rendered_buffer);
+     DispatchEvent(*OfflineAudioCompletionEvent::Create(rendered_buffer));
+     complete_resolver_->Resolve(rendered_buffer);
+     complete_resolver_ = nullptr;
+diff --git a/third_party/blink/renderer/modules/webaudio/BUILD.gn b/third_party/blink/renderer/modules/webaudio/BUILD.gn
+--- a/third_party/blink/renderer/modules/webaudio/BUILD.gn
++++ b/third_party/blink/renderer/modules/webaudio/BUILD.gn
+@@ -134,6 +134,8 @@
+     "offline_audio_completion_event.h",
+     "offline_audio_context.cc",
+     "offline_audio_context.h",
++    "satloot_offline_audio_readout.h",
++    "satloot_offline_audio_readout_core.h",
+     "offline_audio_destination_handler.cc",
+     "offline_audio_destination_handler.h",
+     "offline_audio_destination_node.cc",
+diff --git a/third_party/blink/web_tests/external/wpt/webaudio/the-audio-api/the-offlineaudiocontext-interface/offline-completion-buffer-sharing.html b/third_party/blink/web_tests/external/wpt/webaudio/the-audio-api/the-offlineaudiocontext-interface/offline-completion-buffer-sharing.html
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/web_tests/external/wpt/webaudio/the-audio-api/the-offlineaudiocontext-interface/offline-completion-buffer-sharing.html
+@@ -0,0 +1,64 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Offline completion exposes one live AudioBuffer without later rewriting samples</title>
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script>
++promise_test(async t => {
++  const context = new OfflineAudioContext(1, 256, 8000);
++  const source = new ConstantSourceNode(context, {offset: 0.1});
++  source.connect(context.destination);
++  source.start();
++  let eventBuffer, live;
++  context.oncomplete = t.step_func(event => {
++    eventBuffer = event.renderedBuffer;
++    assert_equals(context.state, 'closed');
++    assert_equals(event.renderedBuffer, eventBuffer);
++    live = eventBuffer.getChannelData(0);
++    live[0] = 0.125;
++    eventBuffer.copyToChannel(new Float32Array([0.375]), 0, 1);
++  });
++  const buffer = await context.startRendering();
++  assert_equals(buffer, eventBuffer, 'event and Promise share the actual buffer');
++  assert_equals(buffer.getChannelData(0), live, 'getChannelData keeps the live view');
++  assert_equals(live[0], 0.125, 'event-handler write survives Promise resolution');
++  assert_equals(live[1], 0.375, 'copyToChannel write survives Promise resolution');
++  live[2] = 0.625;
++  const copy = new Float32Array(3);
++  buffer.copyFromChannel(copy, 0);
++  assert_array_equals(copy, [0.125, 0.375, 0.625]);
++  await Promise.resolve();
++  assert_equals(buffer.getChannelData(0)[2], 0.625, 'later reads do not reapply a transformation');
++}, 'One real completion buffer preserves event and later application mutations');
++
++test(() => {
++  const buffer = new AudioBuffer({numberOfChannels: 1, length: 8, sampleRate: 8000});
++  buffer.getChannelData(0)[0] = Math.fround(0.1);
++  const event = new OfflineAudioCompletionEvent('complete', {renderedBuffer: buffer});
++  assert_false(event.isTrusted);
++  assert_equals(event.renderedBuffer, buffer);
++  assert_equals(event.renderedBuffer.getChannelData(0)[0], Math.fround(0.1));
++}, 'Synthetic completion and ordinary AudioBuffer access retain native samples');
++
++promise_test(async () => {
++  const buffer = await new OfflineAudioContext(2, 256, 8000).startRendering();
++  assert_true(buffer.getChannelData(0).every(v => Object.is(v, 0)));
++  assert_true(buffer.getChannelData(1).every(v => Object.is(v, 0)));
++}, 'Silent offline rendering stays exactly zero');
++
++for (const [channels, length, rate, description] of [
++  [3, 256, 8000, 'more than two channels'],
++  [1, 262145, 48000, 'more than 262144 total samples'],
++  [1, 48001, 8000, 'more than six seconds'],
++]) {
++  promise_test(async () => {
++    const context = new OfflineAudioContext(channels, length, rate);
++    const source = new ConstantSourceNode(context, {offset: 0.1});
++    source.connect(context.destination);
++    source.start();
++    const buffer = await context.startRendering();
++    const data = buffer.getChannelData(0);
++    assert_true(data.every(v => v === Math.fround(0.1)));
++  }, 'Native constant samples are preserved for ' + description);
++}
++</script>
+diff --git a/third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout.h b/third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout.h
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout.h
+@@ -0,0 +1,56 @@
++// Copyright 2026 The SATLOOT Authors
++// Use of this source code is governed by the BSD-style license in
++// kernel-development/LICENSE.
++#ifndef THIRD_PARTY_BLINK_RENDERER_MODULES_WEBAUDIO_SATLOOT_OFFLINE_AUDIO_READOUT_H_
++#define THIRD_PARTY_BLINK_RENDERER_MODULES_WEBAUDIO_SATLOOT_OFFLINE_AUDIO_READOUT_H_
++#include <array>
++#include <cstring>
++#include <string>
++#include <string_view>
++#include "base/command_line.h"
++#include "base/containers/span.h"
++#include "third_party/blink/public/common/switches.h"
++#include "third_party/blink/renderer/modules/webaudio/audio_buffer.h"
++#include "third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout_core.h"
++#include "third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h"
++namespace blink::satloot {
++inline AudioReadoutPolicy RendererAudioReadoutPolicy() {
++  static const AudioReadoutPolicy policy=[] {
++    const std::string value=base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
++        switches::kSatlootAudioReadout);
++    return ParseAudioReadoutPolicy(std::string_view(value));
++  }();
++  return policy;
++}
++// Called only by native OfflineAudioContext completion, before the first
++// script-visible completion event and before resolving its Promise. Never
++// called by AudioBuffer accessors, synthetic events, real-time or Analyser.
++inline void ProtectCompletedOfflineAudioBuffer(const SecurityOrigin* origin,
++                                               AudioBuffer* buffer) {
++  const auto policy=RendererAudioReadoutPolicy();
++  if(!policy.enabled || !buffer || !FingerprintOriginEligible(origin))return;
++  const unsigned channels=buffer->numberOfChannels(),frames=buffer->length();
++  if(!OfflineAudioScope(channels,frames,buffer->sampleRate()))return;
++  const std::string serialized=origin->ToString().Utf8();
++  const unsigned salt=AudioSaltForOrigin(policy,std::string_view(serialized));
++  std::array<base::span<float>,2> views;
++  // Obtain every native live array before mutating anything. No copied buffer,
++  // JS wrapper, re-read hook or allocation is installed on page objects.
++  for(unsigned channel=0;channel<channels;++channel){
++    auto array=buffer->getChannelData(channel);
++    if(!array)return;
++    views[channel]=array->AsSpan();
++    if(views[channel].size()!=frames)return;
++  }
++  static_assert(sizeof(float)==sizeof(unsigned));
++  for(unsigned channel=0;channel<channels;++channel)for(float& sample:views[channel]){
++    unsigned original;
++    // memcpy, rather than a float arithmetic round-trip, preserves signaling
++    // NaNs and every zero/subnormal/non-finite payload exactly.
++    std::memcpy(&original,&sample,sizeof(original));
++    const unsigned canonical=CanonicalAudioWord(original,salt);
++    std::memcpy(&sample,&canonical,sizeof(canonical));
++  }
++}
++}  // namespace blink::satloot
++#endif
+diff --git a/third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout_core.h b/third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout_core.h
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout_core.h
+@@ -0,0 +1,40 @@
++// Copyright 2026 The SATLOOT Authors
++// Use of this source code is governed by the BSD-style license in
++// kernel-development/LICENSE.
++#ifndef THIRD_PARTY_BLINK_RENDERER_MODULES_WEBAUDIO_SATLOOT_OFFLINE_AUDIO_READOUT_CORE_H_
++#define THIRD_PARTY_BLINK_RENDERER_MODULES_WEBAUDIO_SATLOOT_OFFLINE_AUDIO_READOUT_CORE_H_
++#include <limits>
++#include "third_party/blink/renderer/platform/privacy/satloot_canvas_readout_core.h"
++namespace blink::satloot {
++// The independent audio wire contains the same environment seed as Canvas.
++// Neither parsing nor hashing requires Canvas protection to be enabled.
++using AudioReadoutPolicy = CanvasReadoutPolicy;
++template <typename Text>
++constexpr AudioReadoutPolicy ParseAudioReadoutPolicy(const Text& value) {
++  return ParseCanvasReadoutPolicy(value);
++}
++template <typename Text>
++constexpr unsigned AudioSaltForOrigin(AudioReadoutPolicy policy,
++                                     const Text& serialized_origin) {
++  unsigned hash=CanvasSaltForOrigin(policy,serialized_origin);
++  for(char unit:"|offline-audio-v1") {
++    if(unit=='\0')break;
++    hash=CanvasHashCodeUnit(hash,static_cast<unsigned>(unit));
++  }
++  return hash;
++}
++constexpr bool OfflineAudioScope(unsigned channels, unsigned frames,
++                                 double rate) {
++  return channels>=1 && channels<=2 && frames>0 &&
++      frames<=262144u/channels && rate>0 &&
++      rate<=std::numeric_limits<double>::max() &&
++      static_cast<double>(frames)/rate<=6.0;
++}
++constexpr unsigned CanonicalAudioWord(unsigned original,unsigned salt) {
++  const unsigned exponent=original&0x7f800000u;
++  if(exponent==0 || exponent==0x7f800000u)return original;
++  const unsigned canonical=original&0xfffffffcu;
++  return canonical|(CanvasMix(salt^canonical)&3u);
++}
++}  // namespace blink::satloot
++#endif

@@ -1,0 +1,64 @@
+diff --git a/third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h b/third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h
+--- a/third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h
++++ b/third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h
+@@ -32,16 +32,30 @@
+   return policy;
+ }
+ 
++// Privacy attribution only. Never use this tuple for SOP, permissions, CSP,
++// credentials, storage, agent-cluster or binding decisions. Unknown opaque
++// origins remain unknown; no URL/referrer/parent string inference is allowed.
++inline const SecurityOrigin* PrivacyAttributionOrigin(
++    const SecurityOrigin* origin) {
++  if (!origin)
++    return nullptr;
++  const SecurityOrigin* tuple = origin->GetOriginOrPrecursorOriginIfOpaque();
++  if (!tuple || tuple->IsOpaque() ||
++      (tuple->Protocol() != "http" && tuple->Protocol() != "https"))
++    return nullptr;
++  // Borrowed pointer: the caller keeps the owning SecurityOrigin alive.
++  return tuple;
++}
++
+ // Origin eligibility is independent of any feature switch or Canvas seed.
+ // Other native features can reuse the same immutable compatibility exceptions.
+ inline bool FingerprintOriginEligible(
+     const SecurityOrigin* origin,
+     const CanvasExceptionsPolicy& exceptions = RendererCanvasExceptionsPolicy()) {
+-  if (!exceptions.state.valid || !origin || origin->IsOpaque() ||
+-      (origin->Protocol() != "http" && origin->Protocol() != "https")) {
++  const SecurityOrigin* tuple = PrivacyAttributionOrigin(origin);
++  if (!exceptions.state.valid || !tuple)
+     return false;
+-  }
+-  const std::string host = origin->Host().Utf8();
++  const std::string host = tuple->Host().Utf8();
+   return !CanvasHostExemptFromWire(std::string_view(host),
+                                   std::string_view(exceptions.wire),
+                                   exceptions.state);
+@@ -53,9 +67,10 @@
+     const CanvasExceptionsPolicy& exceptions = RendererCanvasExceptionsPolicy()) {
+   if (!policy.enabled || !FingerprintOriginEligible(origin, exceptions))
+     return std::nullopt;
+-  // Use the real SecurityOrigin. Inherited frames/worker blob URLs retain their
+-  // effective HTTP(S) origin; opaque/file/extension contexts stay native.
+-  const std::string serialized_origin = origin->ToString().Utf8();
++  // Salt and exception decisions use one privacy-only tuple, including a
++  // native stored opaque precursor. The real SecurityOrigin is untouched.
++  const std::string serialized_origin =
++      PrivacyAttributionOrigin(origin)->ToString().Utf8();
+   return CanvasSaltForOrigin(policy, std::string_view(serialized_origin));
+ }
+ 
+diff --git a/third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout.h b/third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout.h
+--- a/third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout.h
++++ b/third_party/blink/renderer/modules/webaudio/satloot_offline_audio_readout.h
+@@ -31,7 +31,7 @@
+   if(!policy.enabled || !buffer || !FingerprintOriginEligible(origin))return;
+   const unsigned channels=buffer->numberOfChannels(),frames=buffer->length();
+   if(!OfflineAudioScope(channels,frames,buffer->sampleRate()))return;
+-  const std::string serialized=origin->ToString().Utf8();
++  const std::string serialized=PrivacyAttributionOrigin(origin)->ToString().Utf8();
+   const unsigned salt=AudioSaltForOrigin(policy,std::string_view(serialized));
+   std::array<base::span<float>,2> views;
+   // Obtain every native live array before mutating anything. No copied buffer,

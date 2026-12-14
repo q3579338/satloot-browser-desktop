@@ -1,0 +1,29 @@
+.task-groups-bar{flex:none;min-width:0;padding:7px 9px 6px;border:1px solid #e4dfee;border-radius:9px;background:#fbfafd;color:#62566f}
+.task-groups-heading{display:flex;align-items:center;gap:12px;min-width:0;margin-bottom:5px;font-size:11px;line-height:1.5}
+.task-groups-heading>strong{display:flex;align-items:center;gap:5px;flex:none;font-size:12px;font-weight:600;color:#5b4d6c}
+.task-groups-heading>strong>span{padding:0 5px;border-radius:4px;background:#eee9f4;font-size:10px}
+.task-groups-note{color:#8b7e99}
+.task-groups-paused-note{color:#8c6e3f;overflow-wrap:anywhere}
+.task-groups-list{display:flex;align-items:flex-start;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;min-width:0;padding:1px 1px 4px;scrollbar-width:thin;scrollbar-color:#d9d0e3 transparent}
+.task-group{flex:0 0 245px;min-width:0;border:1px solid #e5e0ed;border-radius:7px;background:#fff;overflow:hidden}
+.task-group.selected{border-color:#a795c2;box-shadow:inset 0 0 0 1px #a795c233;background:#f7f3fc}
+.task-group-controls{display:flex;align-items:center;min-width:0;padding:3px 5px 3px 0;gap:4px}
+.task-group .task-group-select{display:flex;flex:1;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:5px 8px;border:0;border-radius:5px;background:transparent;text-align:left;color:#51435f}
+.task-group-select>strong{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600;line-height:1.4}
+.task-group-details{display:flex;align-items:center;gap:8px;max-width:100%;font-size:10px;line-height:1.5;color:#8a7d98;white-space:nowrap}
+.task-group-status{display:flex;align-items:center;gap:4px;color:#4f7857}
+.task-group-status>i{display:block;width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
+.task-group.waiting .task-group-status{color:#9b753c}
+.task-group.paused .task-group-status{color:#81728f}
+.task-group .task-group-toggle{display:flex;align-items:center;justify-content:center;gap:3px;flex:none;min-width:51px;min-height:30px;padding:5px 6px;border:1px solid #e4dced;border-radius:5px;font-size:11px;background:#faf8fd;color:#746084}
+.task-group .task-group-select:hover:not(:disabled),.task-group .task-group-toggle:hover:not(:disabled){background:#eee7f7;color:#4e3b64}
+.task-group button:focus-visible,.task-groups-list:focus-visible{outline:2px solid #8b73aa;outline-offset:-2px}
+.task-group button:disabled{cursor:default;opacity:.58}
+.task-group-error{margin:0;padding:5px 8px 7px;background:#fff4ef;color:#9b503c;font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+.task-group-spinner{animation:task-group-spin 1s linear infinite}
+.native-workflows .task-groups-heading{flex-wrap:wrap;gap:4px}
+.native-workflows .task-groups-list{flex-direction:column;overflow-x:visible}
+.native-workflows .task-group{flex:0 0 auto;width:100%}
+@keyframes task-group-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.task-group-spinner{animation:none}}
+@media(max-width:600px){.task-groups-bar{padding:6px 6px 4px}.task-groups-heading{gap:7px;font-size:10px}.task-groups-note{display:none}.task-group{flex-basis:235px}.task-groups-paused-note{font-size:10px}}

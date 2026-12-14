@@ -1,0 +1,237 @@
+diff --git a/third_party/blink/public/common/device_memory/satloot_device_caps_core.h b/third_party/blink/public/common/device_memory/satloot_device_caps_core.h
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/public/common/device_memory/satloot_device_caps_core.h
+@@ -0,0 +1,72 @@
++// Copyright 2026 The SATLOOT Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in kernel-development/LICENSE.
++
++#ifndef THIRD_PARTY_BLINK_PUBLIC_COMMON_DEVICE_MEMORY_SATLOOT_DEVICE_CAPS_CORE_H_
++#define THIRD_PARTY_BLINK_PUBLIC_COMMON_DEVICE_MEMORY_SATLOOT_DEVICE_CAPS_CORE_H_
++
++#include <array>
++#include <string_view>
++
++// Bounded standard containers preserve Chromium buffer-safety checks.
++namespace blink::satloot {
++
++struct DeviceCaps {
++  bool valid = false;
++  unsigned cores = 0;
++  unsigned memory_gib = 0;
++};
++
++// Wire format: version,core_cap,memory_gib_cap. Zero means native. Malformed,
++// noncanonical or future versions disable the whole policy, never a subset.
++// Windows Chromium 156's native memory buckets are 2, 4, 8, 16 and 32 GiB.
++constexpr DeviceCaps ParseDeviceCaps(std::string_view text) {
++  if (text.size() < 5 || text.size() > 16)
++    return {};
++  std::array<unsigned, 3> fields = {0, 0, 0};
++  unsigned field = 0;
++  unsigned digits = 0;
++  bool leading_zero = false;
++  for (const char value : text) {
++    if (value == ',') {
++      if (!digits || field >= 2)
++        return {};
++      ++field;
++      digits = 0;
++      leading_zero = false;
++      continue;
++    }
++    if (value < '0' || value > '9' || (digits && leading_zero))
++      return {};
++    leading_zero = digits == 0 && value == '0';
++    fields[field] = fields[field] * 10 + static_cast<unsigned>(value - '0');
++    if (fields[field] > 128)
++      return {};
++    ++digits;
++  }
++  if (field != 2 || !digits || fields[0] != 1)
++    return {};
++  const unsigned memory = fields[2];
++  if (memory != 0 && memory != 2 && memory != 4 && memory != 8 &&
++      memory != 16 && memory != 32)
++    return {};
++  return {true, fields[1], memory};
++}
++
++// This is a disclosure cap, not a fabricated hardware promise. Moving a
++// profile to a weaker host never makes it claim more resources than the host.
++constexpr unsigned ApplyCoreCap(unsigned native_value, DeviceCaps policy) {
++  return policy.valid && policy.cores && policy.cores < native_value
++             ? policy.cores
++             : native_value;
++}
++
++constexpr float ApplyMemoryCap(float native_value, DeviceCaps policy) {
++  return policy.valid && policy.memory_gib && policy.memory_gib < native_value
++             ? static_cast<float>(policy.memory_gib)
++             : native_value;
++}
++
++}  // namespace blink::satloot
++
++#endif  // THIRD_PARTY_BLINK_PUBLIC_COMMON_DEVICE_MEMORY_SATLOOT_DEVICE_CAPS_CORE_H_
+diff --git a/third_party/blink/renderer/core/frame/satloot_device_caps_core.h b/third_party/blink/renderer/core/frame/satloot_device_caps_core.h
+--- a/third_party/blink/renderer/core/frame/satloot_device_caps_core.h
++++ b/third_party/blink/renderer/core/frame/satloot_device_caps_core.h
+@@ -1,72 +1,5 @@
+-// Copyright 2026 The SATLOOT Authors
+-// Use of this source code is governed by a BSD-style license that can be
+-// found in kernel-development/LICENSE.
+-
++// Shared strict parser; do not fork browser and renderer semantics.
+ #ifndef THIRD_PARTY_BLINK_RENDERER_CORE_FRAME_SATLOOT_DEVICE_CAPS_CORE_H_
+ #define THIRD_PARTY_BLINK_RENDERER_CORE_FRAME_SATLOOT_DEVICE_CAPS_CORE_H_
+-
+-#include <array>
+-#include <string_view>
+-
+-// Bounded standard containers preserve Chromium buffer-safety checks.
+-namespace blink::satloot {
+-
+-struct DeviceCaps {
+-  bool valid = false;
+-  unsigned cores = 0;
+-  unsigned memory_gib = 0;
+-};
+-
+-// Wire format: version,core_cap,memory_gib_cap. Zero means native. Malformed,
+-// noncanonical or future versions disable the whole policy, never a subset.
+-// Windows Chromium 156's native memory buckets are 2, 4, 8, 16 and 32 GiB.
+-constexpr DeviceCaps ParseDeviceCaps(std::string_view text) {
+-  if (text.size() < 5 || text.size() > 16)
+-    return {};
+-  std::array<unsigned, 3> fields = {0, 0, 0};
+-  unsigned field = 0;
+-  unsigned digits = 0;
+-  bool leading_zero = false;
+-  for (const char value : text) {
+-    if (value == ',') {
+-      if (!digits || field >= 2)
+-        return {};
+-      ++field;
+-      digits = 0;
+-      leading_zero = false;
+-      continue;
+-    }
+-    if (value < '0' || value > '9' || (digits && leading_zero))
+-      return {};
+-    leading_zero = digits == 0 && value == '0';
+-    fields[field] = fields[field] * 10 + static_cast<unsigned>(value - '0');
+-    if (fields[field] > 128)
+-      return {};
+-    ++digits;
+-  }
+-  if (field != 2 || !digits || fields[0] != 1)
+-    return {};
+-  const unsigned memory = fields[2];
+-  if (memory != 0 && memory != 2 && memory != 4 && memory != 8 &&
+-      memory != 16 && memory != 32)
+-    return {};
+-  return {true, fields[1], memory};
+-}
+-
+-// This is a disclosure cap, not a fabricated hardware promise. Moving a
+-// profile to a weaker host never makes it claim more resources than the host.
+-constexpr unsigned ApplyCoreCap(unsigned native_value, DeviceCaps policy) {
+-  return policy.valid && policy.cores && policy.cores < native_value
+-             ? policy.cores
+-             : native_value;
+-}
+-
+-constexpr float ApplyMemoryCap(float native_value, DeviceCaps policy) {
+-  return policy.valid && policy.memory_gib && policy.memory_gib < native_value
+-             ? static_cast<float>(policy.memory_gib)
+-             : native_value;
+-}
+-
+-}  // namespace blink::satloot
+-
+-#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_FRAME_SATLOOT_DEVICE_CAPS_CORE_H_
++#include "third_party/blink/public/common/device_memory/satloot_device_caps_core.h"
++#endif
+diff --git a/third_party/blink/common/device_memory/approximated_device_memory.cc b/third_party/blink/common/device_memory/approximated_device_memory.cc
+--- a/third_party/blink/common/device_memory/approximated_device_memory.cc
++++ b/third_party/blink/common/device_memory/approximated_device_memory.cc
+@@ -5,6 +5,9 @@
+ #include "third_party/blink/public/common/device_memory/approximated_device_memory.h"
+ 
+ #include "base/byte_size.h"
++#include "base/command_line.h"
++#include "third_party/blink/public/common/switches.h"
++#include "third_party/blink/public/common/device_memory/satloot_device_caps_core.h"
+ #include "base/check_op.h"
+ #include "base/feature_list.h"
+ #include "base/system/sys_info.h"
+@@ -27,7 +30,15 @@
+ 
+ // static
+ float ApproximatedDeviceMemory::GetApproximatedDeviceMemory() {
+-  return approximated_device_memory_gb_;
++  // Keep the physical approximation cache native. Apply disclosure policy at
++  // read time so browser Client Hints and renderer JS share one value, and
++  // SetPhysicalMemoryMBForTesting continues to change the native input.
++  if (!base::CommandLine::InitializedForCurrentProcess())
++    return approximated_device_memory_gb_;
++  const auto policy = satloot::ParseDeviceCaps(
++      base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
++          switches::kSatlootDeviceCaps));
++  return satloot::ApplyMemoryCap(approximated_device_memory_gb_, policy);
+ }
+ 
+ // static
+diff --git a/third_party/blink/public/common/BUILD.gn b/third_party/blink/public/common/BUILD.gn
+--- a/third_party/blink/public/common/BUILD.gn
++++ b/third_party/blink/public/common/BUILD.gn
+@@ -141,6 +141,7 @@
+     "css/scripting.h",
+     "custom_handlers/protocol_handler_utils.h",
+     "device_memory/approximated_device_memory.h",
++    "device_memory/satloot_device_caps_core.h",
+     "dom/dom_node_id.h",
+     "dom_storage/session_storage_namespace_id.h",
+     "features.h",
+diff --git a/third_party/blink/common/device_memory/approximated_device_memory_unittest.cc b/third_party/blink/common/device_memory/approximated_device_memory_unittest.cc
+--- a/third_party/blink/common/device_memory/approximated_device_memory_unittest.cc
++++ b/third_party/blink/common/device_memory/approximated_device_memory_unittest.cc
+@@ -5,6 +5,8 @@
+ #include "third_party/blink/public/common/device_memory/approximated_device_memory.h"
+ 
+ #include "base/test/scoped_feature_list.h"
++#include "base/test/scoped_command_line.h"
++#include "third_party/blink/public/common/switches.h"
+ #include "build/build_config.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+@@ -83,6 +85,27 @@
+ #endif
+ }
+ 
++TEST_F(ApproximatedDeviceMemoryTest, SatlootReadTimeCapDoesNotCacheMemory) {
++  base::test::ScopedCommandLine command;
++  command.GetProcessCommandLine()->AppendSwitchASCII(
++      switches::kSatlootDeviceCaps, "1,0,4");
++  ApproximatedDeviceMemory::SetPhysicalMemoryMBForTesting(32768);
++  EXPECT_EQ(4, ApproximatedDeviceMemory::GetApproximatedDeviceMemory());
++  ApproximatedDeviceMemory::SetPhysicalMemoryMBForTesting(2048);
++  EXPECT_EQ(2, ApproximatedDeviceMemory::GetApproximatedDeviceMemory());
++  ApproximatedDeviceMemory::SetPhysicalMemoryMBForTesting(32768);
++  EXPECT_EQ(4, ApproximatedDeviceMemory::GetApproximatedDeviceMemory());
++  command.GetProcessCommandLine()->RemoveSwitch(switches::kSatlootDeviceCaps);
++  ApproximatedDeviceMemory::SetPhysicalMemoryMBForTesting(32768);
++  const float native = ApproximatedDeviceMemory::GetApproximatedDeviceMemory();
++  for (const char* wire : {"1,0,0", "invalid", "1,0,3", "1,00,4"}) {
++    command.GetProcessCommandLine()->AppendSwitchASCII(
++        switches::kSatlootDeviceCaps, wire);
++    EXPECT_EQ(native, ApproximatedDeviceMemory::GetApproximatedDeviceMemory());
++    command.GetProcessCommandLine()->RemoveSwitch(switches::kSatlootDeviceCaps);
++  }
++}
++
+ }  // namespace
+ 
+ }  // namespace blink

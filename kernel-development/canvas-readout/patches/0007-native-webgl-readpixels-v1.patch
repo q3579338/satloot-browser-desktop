@@ -1,0 +1,529 @@
+# Origin: SATLOOT-authored; original Chromium notices retained.
+# Chromium base: d0c02bfad08ec92a6ffcf989e53cd995e6381a4c
+# Requires: native applied-series receipt through Canvas 0006.
+# Scope: default sRGB RGBA8 framebuffer client readPixels only; PNG remains native.
+# State: source implementation, full native build and runtime pending.
+
+diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
+--- a/content/browser/renderer_host/render_process_host_impl.cc
++++ b/content/browser/renderer_host/render_process_host_impl.cc
+@@ -3881,6 +3881,7 @@
+       switches::kAllowLoopbackInPeerConnection,
+       switches::kAudioBufferSize,
+       switches::kAutoplayPolicy,
++      blink::switches::kSatlootWebGLReadout,
+       switches::kBackgroundThreadPoolFieldTrial,
+       switches::kDisableYUVImageDecoding,
+       switches::kDisableAcceleratedVideoDecode,
+diff --git a/gpu/command_buffer/client/gles2_implementation.cc b/gpu/command_buffer/client/gles2_implementation.cc
+--- a/gpu/command_buffer/client/gles2_implementation.cc
++++ b/gpu/command_buffer/client/gles2_implementation.cc
+@@ -4645,6 +4645,16 @@
+                                      GLenum format,
+                                      GLenum type,
+                                      void* pixels) {
++  ReadPixelsWithStatus(xoffset, yoffset, width, height, format, type, pixels);
++}
++
++bool GLES2Implementation::ReadPixelsWithStatus(GLint xoffset,
++                                               GLint yoffset,
++                                               GLsizei width,
++                                               GLsizei height,
++                                               GLenum format,
++                                               GLenum type,
++                                               void* pixels) {
+   const char* func_name = "glReadPixels";
+   GPU_CLIENT_SINGLE_THREAD_CHECK();
+   GPU_CLIENT_LOG("[" << GetLogPrefix() << "] glReadPixels(" << xoffset << ", "
+@@ -4654,7 +4664,7 @@
+                      << static_cast<const void*>(pixels) << ")");
+   if (width < 0 || height < 0) {
+     SetGLError(GL_INVALID_VALUE, func_name, "dimensions < 0");
+-    return;
++    return false;
+   }
+ 
+   if (pack_skip_pixels_ + width >
+@@ -4662,7 +4672,7 @@
+     // This is WebGL 2 specific constraints, but we do it for all ES3 contexts.
+     SetGLError(GL_INVALID_OPERATION, func_name,
+                "invalid pack params combination");
+-    return;
++    return false;
+   }
+ 
+   // glReadPixel pads the size of each row of pixels by an amount specified by
+@@ -4687,7 +4697,7 @@
+           width, height, 1, format, type, params, &size, &unpadded_row_size,
+           &padded_row_size, &skip_size, nullptr)) {
+     SetGLError(GL_INVALID_VALUE, func_name, "size too large.");
+-    return;
++    return false;
+   }
+ 
+   if (bound_pixel_pack_buffer_) {
+@@ -4695,14 +4705,14 @@
+     offset += skip_size;
+     if (!offset.IsValid()) {
+       SetGLError(GL_INVALID_VALUE, func_name, "skip size too large.");
+-      return;
++      return false;
+     }
+     helper_->ReadPixels(xoffset, yoffset, width, height, format, type, 0,
+                         offset.ValueOrDefault(0), 0, 0, false);
+     InvalidateReadbackBufferShadowDataCHROMIUM(bound_pixel_pack_buffer_);
+ 
+     CheckGLError();
+-    return;
++    return false;
+   }
+ 
+   uint32_t service_padded_row_size = 0;
+@@ -4710,7 +4720,7 @@
+     if (!GLES2Util::ComputeImagePaddedRowSize(
+             width, format, type, pack_alignment_, &service_padded_row_size)) {
+       SetGLError(GL_INVALID_VALUE, func_name, "size too large.");
+-      return;
++      return false;
+     }
+   } else {
+     service_padded_row_size = padded_row_size;
+@@ -4720,7 +4730,7 @@
+     if (pack_row_length_ > 0 || pack_skip_pixels_ > 0 || pack_skip_rows_ > 0) {
+       SetGLError(GL_INVALID_OPERATION, func_name,
+                  "No ES3 pack parameters with pixel pack transfer buffer.");
+-      return;
++      return false;
+     }
+     DCHECK_EQ(0u, skip_size);
+     GLuint offset = ToGLuint(pixels);
+@@ -4732,12 +4742,12 @@
+                           true);
+       CheckGLError();
+     }
+-    return;
++    return false;
+   }
+ 
+   if (!pixels) {
+     SetGLError(GL_INVALID_OPERATION, func_name, "pixels = NULL");
+-    return;
++    return false;
+   }
+ 
+   int8_t* dest = reinterpret_cast<int8_t*>(pixels);
+@@ -4746,6 +4756,7 @@
+ 
+   // Transfer by rows.
+   // The max rows we can transfer.
++  bool all_pixels_written = true;
+   GLsizei remaining_rows = height;
+   GLint y_index = yoffset;
+   uint32_t group_size = GLES2Util::ComputeImageGroupSize(format, type);
+@@ -4789,6 +4800,8 @@
+     if (remaining_rows == 0) {
+       break;
+     }
++    all_pixels_written &= result->row_length == width &&
++                          result->num_rows == num_rows;
+     const uint8_t* src = static_cast<const uint8_t*>(buffer.address());
+     if (padded_row_size == unpadded_row_size &&
+         (pack_row_length_ == 0 || pack_row_length_ == width) &&
+@@ -4827,6 +4840,7 @@
+     remaining_rows -= num_rows;
+   } while (remaining_rows);
+   CheckGLError();
++  return width > 0 && height > 0 && remaining_rows == 0 && all_pixels_written;
+ }
+ 
+ void GLES2Implementation::ActiveTexture(GLenum texture) {
+diff --git a/gpu/command_buffer/client/gles2_implementation.h b/gpu/command_buffer/client/gles2_implementation.h
+--- a/gpu/command_buffer/client/gles2_implementation.h
++++ b/gpu/command_buffer/client/gles2_implementation.h
+@@ -121,6 +121,13 @@
+   GLES2CmdHelper* helper() const;
+ 
+   // GLES2Interface implementation
++  bool ReadPixelsWithStatus(GLint x,
++                            GLint y,
++                            GLsizei width,
++                            GLsizei height,
++                            GLenum format,
++                            GLenum type,
++                            void* pixels) override;
+   void FreeSharedMemory(void*) override;
+   bool CanCopySharedImageDirectlyToGLTexture(
+       bool is_opaque,
+diff --git a/gpu/command_buffer/client/gles2_implementation_unittest.cc b/gpu/command_buffer/client/gles2_implementation_unittest.cc
+--- a/gpu/command_buffer/client/gles2_implementation_unittest.cc
++++ b/gpu/command_buffer/client/gles2_implementation_unittest.cc
+@@ -879,6 +879,51 @@
+ 
+   gl_->ReadPixels(0, 0, kWidth, kHeight, kFormat, kType, buffer.data());
+   UNSAFE_TODO(EXPECT_EQ(0, memcmp(&expected, commands_, sizeof(expected))));
++}
++
++TEST_F(GLES2ImplementationTest, SatlootReadPixelsCompleteStatus) {
++  ExpectedMemoryInfo memory = GetExpectedMemory(16);
++  ExpectedMemoryInfo result = GetExpectedResultMemory(sizeof(cmds::ReadPixels::Result));
++  const std::array<uint8_t, 16> source = {24, 85, 166, 255, 7, 9, 11, 255,
++                                          1, 3, 5, 128, 0, 0, 0, 0};
++  const cmds::ReadPixels::Result complete = {1, 2, 2};
++  EXPECT_CALL(*command_buffer(), OnFlush())
++      .WillOnce(DoAll(SetMemory(memory.ptr, source), SetMemory(result.ptr, complete)))
++      .RetiresOnSaturation();
++  std::array<uint8_t, 16> output = {};
++  EXPECT_TRUE(gl_->ReadPixelsWithStatus(0, 0, 2, 2, GL_RGBA, GL_UNSIGNED_BYTE,
++                                       output.data()));
++  EXPECT_EQ(output, source);
++}
++
++TEST_F(GLES2ImplementationTest, SatlootReadPixelsFailureKeepsDestination) {
++  GetExpectedMemory(16);
++  ExpectedMemoryInfo result = GetExpectedResultMemory(sizeof(cmds::ReadPixels::Result));
++  const cmds::ReadPixels::Result failure = {0, 0, 0};
++  EXPECT_CALL(*command_buffer(), OnFlush())
++      .WillOnce(SetMemory(result.ptr, failure))
++      .RetiresOnSaturation();
++  std::array<uint8_t, 16> output;
++  output.fill(0x79);
++  const auto original = output;
++  EXPECT_FALSE(gl_->ReadPixelsWithStatus(0, 0, 2, 2, GL_RGBA, GL_UNSIGNED_BYTE,
++                                        output.data()));
++  EXPECT_EQ(output, original);
++}
++
++TEST_F(GLES2ImplementationTest, SatlootReadPixelsClippedIsNotComplete) {
++  GetExpectedMemory(16);
++  ExpectedMemoryInfo result = GetExpectedResultMemory(sizeof(cmds::ReadPixels::Result));
++  const cmds::ReadPixels::Result clipped = {1, 0, 0};
++  EXPECT_CALL(*command_buffer(), OnFlush())
++      .WillOnce(SetMemory(result.ptr, clipped))
++      .RetiresOnSaturation();
++  std::array<uint8_t, 16> output;
++  output.fill(0x79);
++  const auto original = output;
++  EXPECT_FALSE(gl_->ReadPixelsWithStatus(0, 0, 2, 2, GL_RGBA, GL_UNSIGNED_BYTE,
++                                        output.data()));
++  EXPECT_EQ(output, original);
+ }
+ 
+ TEST_F(GLES2ImplementationTest, ReadPixelsBadFormatType) {
+diff --git a/gpu/command_buffer/client/gles2_interface.h b/gpu/command_buffer/client/gles2_interface.h
+--- a/gpu/command_buffer/client/gles2_interface.h
++++ b/gpu/command_buffer/client/gles2_interface.h
+@@ -99,6 +99,20 @@
+       SkAlphaType dst_alpha_type,
+       GrSurfaceOrigin dst_origin);
+ 
++  // Internal native readback status. No GL error is consumed. A backend that
++  // cannot prove all requested client bytes were written reports false after
++  // performing its original ReadPixels exactly once. PBOs are not supported.
++  virtual bool ReadPixelsWithStatus(GLint x,
++                                    GLint y,
++                                    GLsizei width,
++                                    GLsizei height,
++                                    GLenum format,
++                                    GLenum type,
++                                    void* pixels) {
++    ReadPixels(x, y, width, height, format, type, pixels);
++    return false;
++  }
++
+   virtual void FreeSharedMemory(void*) {}
+ 
+   // Include the auto-generated part of this class. We split this because
+diff --git a/gpu/command_buffer/client/gles2_trace_implementation.cc b/gpu/command_buffer/client/gles2_trace_implementation.cc
+--- a/gpu/command_buffer/client/gles2_trace_implementation.cc
++++ b/gpu/command_buffer/client/gles2_trace_implementation.cc
+@@ -15,6 +15,16 @@
+ }
+ 
+ GLES2TraceImplementation::~GLES2TraceImplementation() = default;
++
++bool GLES2TraceImplementation::ReadPixelsWithStatus(GLint x,
++                                                     GLint y,
++                                                     GLsizei width,
++                                                     GLsizei height,
++                                                     GLenum format,
++                                                     GLenum type,
++                                                     void* pixels) {
++  return gl_->ReadPixelsWithStatus(x, y, width, height, format, type, pixels);
++}
+ 
+ bool GLES2TraceImplementation::CanCopySharedImageDirectlyToGLTexture(
+     bool is_opaque,
+diff --git a/gpu/command_buffer/client/gles2_trace_implementation.h b/gpu/command_buffer/client/gles2_trace_implementation.h
+--- a/gpu/command_buffer/client/gles2_trace_implementation.h
++++ b/gpu/command_buffer/client/gles2_trace_implementation.h
+@@ -27,6 +27,13 @@
+   void ShallowFlushCHROMIUM() override;
+ 
+   // GLES2Interface implementation
++  bool ReadPixelsWithStatus(GLint x,
++                            GLint y,
++                            GLsizei width,
++                            GLsizei height,
++                            GLenum format,
++                            GLenum type,
++                            void* pixels) override;
+   bool CanCopySharedImageDirectlyToGLTexture(
+       bool is_opaque,
+       ClientSharedImage* shared_image,
+diff --git a/third_party/blink/common/switches.cc b/third_party/blink/common/switches.cc
+--- a/third_party/blink/common/switches.cc
++++ b/third_party/blink/common/switches.cc
+@@ -140,6 +140,9 @@
+ const char kMaxUntiledLayerHeight[] = "max-untiled-layer-height";
+ const char kMaxUntiledLayerWidth[] = "max-untiled-layer-width";
+ 
++// SATLOOT independent opt-in: 1,<64 lowercase hexadecimal seed>.
++const char kSatlootWebGLReadout[] = "satloot-webgl-readout";
++
+ // Sets the min tile height for GPU raster.
+ const char kMinHeightForGpuRasterTile[] = "min-height-for-gpu-raster-tile";
+ 
+diff --git a/third_party/blink/public/common/switches.h b/third_party/blink/public/common/switches.h
+--- a/third_party/blink/public/common/switches.h
++++ b/third_party/blink/public/common/switches.h
+@@ -76,6 +76,7 @@
+ BLINK_COMMON_EXPORT extern const char
+     kRestrictBackgroundFetchFromServiceWorker[];
+ BLINK_COMMON_EXPORT extern const char kTopChromeWebUI[];
++BLINK_COMMON_EXPORT extern const char kSatlootWebGLReadout[];
+ }  // namespace switches
+ }  // namespace blink
+ 
+diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
+--- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
++++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
+@@ -147,6 +147,7 @@
+ #include "third_party/blink/renderer/platform/graphics/gpu/image_extractor.h"
+ #include "third_party/blink/renderer/platform/graphics/gpu/shared_gpu_context.h"
+ #include "third_party/blink/renderer/platform/graphics/graphics_context.h"
++#include "third_party/blink/renderer/platform/privacy/satloot_webgl_readout.h"
+ #include "third_party/blink/renderer/platform/graphics/paint/paint_canvas.h"
+ #include "third_party/blink/renderer/platform/graphics/paint/paint_record_builder.h"
+ #include "third_party/blink/renderer/platform/graphics/skia/sk_image_info_hash.h"
+@@ -5370,6 +5371,41 @@
+     if (!binder.Succeeded()) {
+       return;
+     }
++    const auto policy = satloot::RendererWebGLReadoutPolicy();
++    const auto* execution_context = GetExecutionContext();
++    const auto salt = satloot::CanvasReadoutSaltForSecurityOrigin(
++        execution_context ? execution_context->GetSecurityOrigin() : nullptr,
++        policy);
++    // Native Window and Worker OffscreenCanvas share this exact implementation.
++    // No renderer capability, GL state, error queue or drawing buffer is changed.
++    // The original validation and default-framebuffer binding above run first.
++    const auto size = GetDrawingBuffer()->Size();
++    const GLenum storage_format = GetDrawingBuffer()->StorageFormat();
++    const bool ordinary_read = salt && !framebuffer && !pixels->IsShared() &&
++        format == GL_RGBA && type == GL_UNSIGNED_BYTE && width > 0 && height > 0 &&
++        x >= 0 && y >= 0 && static_cast<int64_t>(x) + width <= size.width() &&
++        static_cast<int64_t>(y) + height <= size.height() &&
++        drawing_buffer_color_space_ == PredefinedColorSpace::kSRGB &&
++        (storage_format == GL_RGBA8 || storage_format == GL_RGB8) &&
++        read_buffer_of_default_framebuffer_ == GL_BACK;
++    if (ordinary_read) {
++      const auto pack = GetPackPixelStoreParams();
++      const auto layout = satloot::ComputeWebGLRgba8ReadoutLayout(
++          width, height, pack.alignment, pack.row_length, pack.skip_pixels,
++          pack.skip_rows, buffer_size.ValueOrDie());
++      if (layout.valid) {
++        // The command-buffer client uses its existing per-transfer success and
++        // row count to prove a complete read. Failed/partial transfers and their
++        // exact destination bytes retain the native behavior without getError.
++        if (ContextGL()->ReadPixelsWithStatus(x, y, width, height, format, type,
++                                             data) && !isContextLost()) {
++          satloot::CanonicalizeWebGLRgba8(
++              pixels->ByteSpan().subspan(offset_in_bytes.ValueOrDie()), layout,
++              *salt);
++        }
++        return;
++      }
++    }
+     ContextGL()->ReadPixels(x, y, width, height, format, type, data);
+   }
+ }
+diff --git a/third_party/blink/renderer/platform/BUILD.gn b/third_party/blink/renderer/platform/BUILD.gn
+--- a/third_party/blink/renderer/platform/BUILD.gn
++++ b/third_party/blink/renderer/platform/BUILD.gn
+@@ -897,6 +897,8 @@
+     "graphics/canvas_2d_bitmap_provider.h",
+     "graphics/canvas_2d_color_params.cc",
+     "graphics/canvas_2d_color_params.h",
++    "privacy/satloot_webgl_readout.h",
++    "privacy/satloot_webgl_readout_core.h",
+     "graphics/canvas_2d_resource_provider.cc",
+     "graphics/canvas_2d_resource_provider.h",
+     "graphics/canvas_child_paint_record.h",
+@@ -2437,6 +2439,7 @@
+     "privacy/satloot_canvas_readout_test.cc",
+     "privacy/satloot_canvas_exceptions_test.cc",
+     "privacy/satloot_canvas_png_readout_test.cc",
++    "privacy/satloot_webgl_readout_test.cc",
+     "weborigin/security_policy_test.cc",
+     "webrtc/convert_to_webrtc_video_frame_buffer_test.cc",
+     "webrtc/webrtc_video_frame_adapter_test.cc",
+diff --git a/third_party/blink/renderer/platform/privacy/satloot_webgl_readout.h b/third_party/blink/renderer/platform/privacy/satloot_webgl_readout.h
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/renderer/platform/privacy/satloot_webgl_readout.h
+@@ -0,0 +1,43 @@
++// Copyright 2026 The SATLOOT Authors. BSD-style license: kernel-development/LICENSE.
++#ifndef THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_WEBGL_READOUT_H_
++#define THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_WEBGL_READOUT_H_
++
++#include "third_party/blink/renderer/platform/privacy/satloot_canvas_readout.h"
++#include "third_party/blink/renderer/platform/privacy/satloot_webgl_readout_core.h"
++
++namespace blink::satloot {
++
++inline CanvasReadoutPolicy RendererWebGLReadoutPolicy() {
++  // Independent opt-in: WebGL-only protection must not enable Canvas 2D.
++  static const CanvasReadoutPolicy policy = ParseCanvasReadoutPolicy(
++      std::string_view(base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
++          switches::kSatlootWebGLReadout)));
++  return policy;
++}
++
++inline void CanonicalizeWebGLRgba8(base::span<uint8_t> destination,
++                                 WebGLRgba8ReadoutLayout layout,
++                                 unsigned salt) {
++  if (!layout.valid)
++    return;
++  // Recheck the entire bounded span before touching any byte. Padding, skipped
++  // rows/pixels and trailing destination bytes are never part of these spans.
++  if (layout.skip_bytes > destination.size() ||
++      layout.row_bytes > destination.size() - layout.skip_bytes ||
++      !layout.rows || !layout.row_stride ||
++      layout.rows - 1ull >
++          (destination.size() - layout.skip_bytes - layout.row_bytes) /
++              layout.row_stride) {
++    return;
++  }
++  for (unsigned row = 0; row < layout.rows; ++row) {
++    CanonicalizeCanvasRgba8(
++        destination.subspan(
++            static_cast<size_t>(layout.skip_bytes + row * layout.row_stride),
++            static_cast<size_t>(layout.row_bytes)),
++        salt);
++  }
++}
++
++}  // namespace blink::satloot
++#endif  // THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_WEBGL_READOUT_H_
+diff --git a/third_party/blink/renderer/platform/privacy/satloot_webgl_readout_core.h b/third_party/blink/renderer/platform/privacy/satloot_webgl_readout_core.h
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/renderer/platform/privacy/satloot_webgl_readout_core.h
+@@ -0,0 +1,47 @@
++// Copyright 2026 The SATLOOT Authors. BSD-style license: kernel-development/LICENSE.
++#ifndef THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_WEBGL_READOUT_CORE_H_
++#define THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_WEBGL_READOUT_CORE_H_
++
++namespace blink::satloot {
++
++// Native validation has already bounded each input to a non-negative GLint.
++// Capacity is the bytes remaining in the actual destination view after its
++// element offset. This independent calculation never changes PACK state.
++struct WebGLRgba8ReadoutLayout {
++  bool valid = false;
++  unsigned long long row_bytes = 0;
++  unsigned long long row_stride = 0;
++  unsigned long long skip_bytes = 0;
++  unsigned rows = 0;
++};
++
++constexpr WebGLRgba8ReadoutLayout ComputeWebGLRgba8ReadoutLayout(
++    unsigned width,
++    unsigned height,
++    unsigned alignment,
++    unsigned row_length,
++    unsigned skip_pixels,
++    unsigned skip_rows,
++    unsigned long long capacity) {
++  if (!width || !height || width > 0x7fffffffu || height > 0x7fffffffu ||
++      row_length > 0x7fffffffu || skip_pixels > 0x7fffffffu ||
++      skip_rows > 0x7fffffffu ||
++      (alignment != 1 && alignment != 2 && alignment != 4 && alignment != 8)) {
++    return {};
++  }
++  const unsigned row_pixels = row_length ? row_length : width;
++  if (skip_pixels > row_pixels || width > row_pixels - skip_pixels)
++    return {};
++  const auto row_bytes = 4ull * width;
++  const auto stride = (4ull * row_pixels + alignment - 1) & ~(alignment - 1ull);
++  // The GLint bounds above keep this sum below 2^64, even at their maximum.
++  const auto skip = stride * skip_rows + 4ull * skip_pixels;
++  if (skip > capacity || row_bytes > capacity - skip ||
++      height - 1ull > (capacity - skip - row_bytes) / stride) {
++    return {};
++  }
++  return {true, row_bytes, stride, skip, height};
++}
++
++}  // namespace blink::satloot
++#endif  // THIRD_PARTY_BLINK_RENDERER_PLATFORM_PRIVACY_SATLOOT_WEBGL_READOUT_CORE_H_
+diff --git a/third_party/blink/renderer/platform/privacy/satloot_webgl_readout_test.cc b/third_party/blink/renderer/platform/privacy/satloot_webgl_readout_test.cc
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/renderer/platform/privacy/satloot_webgl_readout_test.cc
+@@ -0,0 +1,55 @@
++// Copyright 2026 The SATLOOT Authors. BSD-style license: kernel-development/LICENSE.
++#include "third_party/blink/renderer/platform/privacy/satloot_webgl_readout.h"
++
++#include <array>
++
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace blink::satloot {
++namespace {
++
++TEST(SatlootWebGLReadout, PackPaddingOffsetsAndTailRetainExactBytes) {
++  std::array<uint8_t, 100> bytes;
++  bytes.fill(0x79);
++  const auto layout = ComputeWebGLRgba8ReadoutLayout(3, 2, 8, 5, 1, 1, bytes.size());
++  ASSERT_TRUE(layout.valid);
++  ASSERT_EQ(layout.row_stride, 24u);
++  ASSERT_EQ(layout.skip_bytes, 28u);
++  for (unsigned row = 0; row < 2; ++row) {
++    for (unsigned column = 0; column < 3; ++column) {
++      const size_t at = layout.skip_bytes + row * layout.row_stride + column * 4;
++      bytes[at] = 24;
++      bytes[at + 1] = 85;
++      bytes[at + 2] = 166;
++      bytes[at + 3] = column == 1 ? 128 : 255;
++    }
++  }
++  const auto original = bytes;
++  CanonicalizeWebGLRgba8(bytes, layout, 0x12345678);
++  for (size_t i = 0; i < bytes.size(); ++i) {
++    const bool first = i >= 28 && i < 40;
++    const bool second = i >= 52 && i < 64;
++    if (!first && !second)
++      EXPECT_EQ(bytes[i], original[i]) << i;
++  }
++  EXPECT_EQ(bytes[32], original[32]);  // Non-opaque pixel stays native.
++  EXPECT_EQ(bytes[33], original[33]);
++  EXPECT_EQ(bytes[34], original[34]);
++  const auto once = bytes;
++  CanonicalizeWebGLRgba8(bytes, layout, 0x12345678);
++  EXPECT_EQ(bytes, once);
++}
++
++TEST(SatlootWebGLReadout, InvalidOrTruncatedLayoutCannotWrite) {
++  std::array<uint8_t, 15> bytes;
++  bytes.fill(0xff);
++  const auto original = bytes;
++  CanonicalizeWebGLRgba8(bytes, {true, 16, 16, 0, 1}, 1);
++  EXPECT_EQ(bytes, original);
++  EXPECT_FALSE(ComputeWebGLRgba8ReadoutLayout(3, 2, 8, 0, 0, 0, 27).valid);
++  EXPECT_FALSE(ComputeWebGLRgba8ReadoutLayout(3, 1, 4, 3, 1, 0, 100).valid);
++  EXPECT_FALSE(ComputeWebGLRgba8ReadoutLayout(0, 1, 4, 0, 0, 0, 100).valid);
++}
++
++}  // namespace
++}  // namespace blink::satloot

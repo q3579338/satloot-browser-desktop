@@ -1,0 +1,71 @@
+diff --git a/services/network/public/cpp/network_switches.h b/services/network/public/cpp/network_switches.h
+--- a/services/network/public/cpp/network_switches.h
++++ b/services/network/public/cpp/network_switches.h
+@@ -18,6 +18,8 @@
+ extern const char kForcePermissionPolicyUnloadDefaultEnabled[];
+ COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
+ extern const char kHostResolverRules[];
++COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
++extern const char kSatlootProxyDns[];
+ COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
+ extern const char kHostRules[];
+ COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
+diff --git a/services/network/public/cpp/network_switches.cc b/services/network/public/cpp/network_switches.cc
+--- a/services/network/public/cpp/network_switches.cc
++++ b/services/network/public/cpp/network_switches.cc
+@@ -16,6 +16,8 @@
+ 
+ // These mappings only apply to the host resolver.
+ const char kHostResolverRules[] = "host-resolver-rules";
++// SATLOOT strict proxy DNS policy: version,canonical literal proxy IP.
++const char kSatlootProxyDns[] = "satloot-proxy-dns";
+ // Deprecated alias for backwards compatibility, now does the same thing as
+ // --host-resolver-rules which should be used instead.
+ // TODO(crbug.com/40070729): consider removing in some future release.
+diff --git a/content/browser/service_host/utility_process_host.cc b/content/browser/service_host/utility_process_host.cc
+--- a/content/browser/service_host/utility_process_host.cc
++++ b/content/browser/service_host/utility_process_host.cc
+@@ -406,6 +406,7 @@
+       network::switches::kAdditionalTrustTokenKeyCommitments,
+       network::switches::kForceEffectiveConnectionType,
+       network::switches::kHostResolverRules,
++      network::switches::kSatlootProxyDns,
+       network::switches::kHostRules,
+       network::switches::kIgnoreBadMessageForTesting,
+       network::switches::kIgnoreCertificateErrorsSPKIList,
+diff --git a/services/network/network_context.cc b/services/network/network_context.cc
+--- a/services/network/network_context.cc
++++ b/services/network/network_context.cc
+@@ -66,6 +66,7 @@
+ #include "mojo/public/cpp/bindings/pending_receiver.h"
+ #include "net/base/features.h"
+ #include "net/base/isolation_info.h"
++#include "net/base/ip_address.h"
+ #include "net/base/load_flags.h"
+ #include "net/base/net_errors.h"
+ #include "net/base/network_anonymization_key.h"
+@@ -3235,7 +3236,23 @@
+             std::move(network_layer));
+       }));
+ 
+-  if (command_line->HasSwitch(switches::kHostResolverRules)) {
++  if (command_line->HasSwitch(switches::kSatlootProxyDns)) {
++    // Immutable opt-in proxy-only resolver guard, applied within NetworkService.
++    // Never expose general resolver mappings as a browser command-line switch.
++    // Invalid input blocks every local lookup, including the proxy endpoint;
++    // it must not silently restore native DNS or honor a less strict rule.
++    const std::string policy =
++        command_line->GetSwitchValueASCII(switches::kSatlootProxyDns);
++    std::string rules = "MAP * ~NOTFOUND";
++    if (policy.size() > 2 && policy.size() <= 47 &&
++        policy.starts_with("1,")) {
++      const std::string literal = policy.substr(2);
++      net::IPAddress address;
++      if (address.AssignFromIPLiteral(literal) && address.ToString() == literal)
++        rules += ", EXCLUDE " + literal;
++    }
++    builder.set_host_mapping_rules(rules);
++  } else if (command_line->HasSwitch(switches::kHostResolverRules)) {
+     builder.set_host_mapping_rules(
+         command_line->GetSwitchValueASCII(switches::kHostResolverRules));
+   } else if (command_line->HasSwitch(switches::kHostRules)) {

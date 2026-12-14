@@ -1,0 +1,79 @@
+diff --git a/ui/gfx/win/satloot_font_pack_smoke.cc b/ui/gfx/win/satloot_font_pack_smoke.cc
+new file mode 100644
+--- /dev/null
++++ b/ui/gfx/win/satloot_font_pack_smoke.cc
+@@ -0,0 +1,59 @@
++// Standalone, non-GUI developer smoke test. Not a Chrome product entry point.
++#include <dwrite_3.h>
++#include <wrl/client.h>
++#include <cstdio>
++#include <set>
++#include <string>
++#include "base/at_exit.h"
++#include "base/check.h"
++#include "base/command_line.h"
++#include "skia/ext/font_utils.h"
++#include "third_party/skia/include/core/SkFontMgr.h"
++#include "third_party/skia/include/core/SkFontStyle.h"
++#include "third_party/skia/include/core/SkString.h"
++#include "third_party/skia/include/core/SkTypeface.h"
++#include "ui/gfx/win/direct_write.h"
++#include "ui/gfx/win/satloot_font_pack.h"
++
++int main(int argc, char** argv) {
++  base::AtExitManager at_exit;
++  base::CommandLine::Init(argc,argv);
++  if (!gfx::win::IsSatlootFontPackEnabled()) {
++    std::puts("{\"enabled\":false,\"nativeDefaultPreserved\":true}");
++    return 0;
++  }
++  Microsoft::WRL::ComPtr<IDWriteFactory> factory;
++  gfx::win::CreateDWriteFactory(&factory);
++  CHECK(factory);
++  Microsoft::WRL::ComPtr<IDWriteFontCollection1> collection;
++  Microsoft::WRL::ComPtr<IDWriteFontFallback> fallback;
++  CHECK(SUCCEEDED(gfx::win::GetSatlootFontCollection(factory.Get(),&collection)));
++  CHECK(SUCCEEDED(gfx::win::GetSatlootFontFallback(factory.Get(),&fallback)));
++  const wchar_t* expected[]={L"Noto Sans",L"Noto Serif",L"Noto Sans Mono",L"Noto Sans SC",L"Noto Color Emoji"};
++  CHECK(collection->GetFontFamilyCount()==5);
++  for(const auto* name:expected){UINT32 index=0;BOOL exists=FALSE;
++    CHECK(SUCCEEDED(collection->FindFamilyName(name,&index,&exists)));
++    CHECK(exists);
++  }
++  UINT32 index=0;BOOL exists=FALSE;
++  CHECK(SUCCEEDED(collection->FindFamilyName(L"Arial",&index,&exists)));
++  CHECK(!exists);
++  // Tests the actual gfx initialization branch and its explicitly private
++  // fallback, not merely a separately built collection.
++  gfx::win::InitializeDirectWrite();
++  auto manager=skia::DefaultFontMgr();
++  CHECK(manager);CHECK(manager->countFamilies()==5);
++  const std::set<std::string> allowed={"Noto Sans","Noto Serif","Noto Sans Mono","Noto Sans SC","Noto Color Emoji"};
++  for(int i=0;i<manager->countFamilies();++i){SkString name;manager->getFamilyName(i,&name);CHECK(allowed.contains(name.c_str()));}
++  auto regular=manager->matchFamilyStyle("Noto Sans",SkFontStyle::Normal());
++  auto italic=manager->matchFamilyStyle("Noto Sans",SkFontStyle::Italic());
++  CHECK(regular);CHECK(italic);CHECK(italic->isItalic());
++  const char* locale[]={"zh-CN"};
++  auto chinese=manager->matchFamilyStyleCharacter(nullptr,SkFontStyle::Normal(),locale,1,0x4e2d);
++  auto emoji=manager->matchFamilyStyleCharacter("Noto Color Emoji",SkFontStyle::Normal(),locale,1,0x1f600);
++  CHECK(chinese);CHECK(emoji);
++  SkString family;chinese->getFamilyName(&family);CHECK(allowed.contains(family.c_str()));
++  emoji->getFamilyName(&family);CHECK(allowed.contains(family.c_str()));
++  std::puts("{\"enabled\":true,\"families\":5,\"privateGfxFallback\":true,\"stylesAndGlyphLookup\":true}");
++  return 0;
++}
+diff --git a/ui/gfx/BUILD.gn b/ui/gfx/BUILD.gn
+--- a/ui/gfx/BUILD.gn
++++ b/ui/gfx/BUILD.gn
+@@ -1072,3 +1072,11 @@
+     srcjar_deps = [ ":ui_gfx_switches_srcjar" ]
+   }
+ }
++
++if (is_win) {
++  executable("satloot_font_pack_smoke") {
++    testonly = true
++    sources = [ "win/satloot_font_pack_smoke.cc" ]
++    deps = [ ":gfx", "//base", "//skia" ]
++  }
++}

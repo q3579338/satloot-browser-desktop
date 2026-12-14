@@ -1,0 +1,195 @@
+{
+  "format": 1,
+  "chromiumVersion": "156.0.8078.48",
+  "chromiumCommit": "d0c02bfad08ec92a6ffcf989e53cd995e6381a4c",
+  "sources": [
+    {
+      "path": "LICENSE",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/LICENSE?format=TEXT",
+      "bytes": 1536,
+      "sha256": "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b"
+    },
+    {
+      "path": "chrome/VERSION",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/chrome/VERSION?format=TEXT",
+      "bytes": 38,
+      "sha256": "9012a2e6bd136a54808c73ee0e166385a5bcd27882eac8ead715fdcd85f1111e"
+    },
+    {
+      "path": "docs/windows_build_instructions.md",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/docs/windows_build_instructions.md?format=TEXT",
+      "bytes": 24059,
+      "sha256": "20e25014a59635ead1cfdb80cbf1a7f40bf71eaaf65de0d25ff01120dfa63ee9"
+    },
+    {
+      "path": "third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc?format=TEXT",
+      "bytes": 442,
+      "sha256": "7b689c17f7007b7e342412cb27165111fe6b5db8672ac27b8b9fc1ea0f432928"
+    },
+    {
+      "path": "third_party/blink/renderer/core/frame/navigator_concurrent_hardware.idl",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/core/frame/navigator_concurrent_hardware.idl?format=TEXT",
+      "bytes": 363,
+      "sha256": "fbeed248ea37eaae4a2cddc2d7c0d5f1a603d88311eb5479f8ed708999eace0c"
+    },
+    {
+      "path": "third_party/blink/renderer/core/frame/navigator_device_memory.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/core/frame/navigator_device_memory.cc?format=TEXT",
+      "bytes": 684,
+      "sha256": "69c4a6d2796ecefbb8ebeab82f866da33b5eda285612f9125d7242ed4a6bc993"
+    },
+    {
+      "path": "third_party/blink/renderer/core/frame/navigator_device_memory.idl",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/core/frame/navigator_device_memory.idl?format=TEXT",
+      "bytes": 343,
+      "sha256": "4de8de7d813753886765a4c3337712c7bcdb9f4ef9cb51860fabaef8725f5ee8"
+    },
+    {
+      "path": "third_party/blink/renderer/core/frame/navigator.idl",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/core/frame/navigator.idl?format=TEXT",
+      "bytes": 1607,
+      "sha256": "a55936c79e12744113e143743190a51fa9004521ac52dd14ccd8629c9ec7763c"
+    },
+    {
+      "path": "third_party/blink/renderer/core/workers/worker_navigator.idl",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/core/workers/worker_navigator.idl?format=TEXT",
+      "bytes": 1951,
+      "sha256": "0c4bac39d56b2bbcefa0085ac26ac6a2fcecece7874eaaa4dddc08916c5e98e6"
+    },
+    {
+      "path": "third_party/blink/renderer/core/frame/BUILD.gn",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/core/frame/BUILD.gn?format=TEXT",
+      "error": "HTTP Error 404: Not Found"
+    },
+    {
+      "path": "third_party/blink/renderer/core/BUILD.gn",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/core/BUILD.gn?format=TEXT",
+      "bytes": 75814,
+      "sha256": "110d4ee2c85265dd5104e709545418342ced1b6e6c848321ace57c24d723e467"
+    },
+    {
+      "path": "third_party/blink/renderer/platform/time_zone_controller.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/platform/time_zone_controller.cc?format=TEXT",
+      "error": "HTTP Error 404: Not Found"
+    },
+    {
+      "path": "third_party/blink/renderer/platform/time_zone_controller.h",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/platform/time_zone_controller.h?format=TEXT",
+      "error": "HTTP Error 404: Not Found"
+    },
+    {
+      "path": "third_party/blink/common/device_memory/approximated_device_memory.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/common/device_memory/approximated_device_memory.cc?format=TEXT",
+      "bytes": 2910,
+      "sha256": "2a3bd1c5250808355b6eea60fb13f15db565b8eba0a78f7fd0ea3ad718da4d8a"
+    },
+    {
+      "path": "chrome/browser/chrome_content_browser_client.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/chrome/browser/chrome_content_browser_client.cc?format=TEXT",
+      "bytes": 401320,
+      "sha256": "563401c825839f7f745d857ced94a67193162480e3b283fae1f5060da2e3622e"
+    },
+    {
+      "path": "third_party/blink/renderer/platform/fonts/font_cache.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/platform/fonts/font_cache.cc?format=TEXT",
+      "bytes": 17294,
+      "sha256": "110e59e7d86fbe2d2711e14706b31573a974b0cfc3556c3d66de239380ccc504"
+    },
+    {
+      "path": "content/browser/renderer_host/dwrite_font_proxy_impl_win.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/content/browser/renderer_host/dwrite_font_proxy_impl_win.cc?format=TEXT",
+      "bytes": 23177,
+      "sha256": "629f77c916de27a09da6535fed3a2a163a2a813504c2815372b59d97656b9587"
+    },
+    {
+      "path": "content/browser/font_access/font_enumeration_cache_win.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/content/browser/font_access/font_enumeration_cache_win.cc?format=TEXT",
+      "error": "HTTP Error 404: Not Found"
+    },
+    {
+      "path": "third_party/blink/renderer/core/timezone/timezone_controller.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/core/timezone/timezone_controller.cc?format=TEXT",
+      "bytes": 9459,
+      "sha256": "c378fecb1cd84682c73ac7ec7122dff402f4a1c9afc4156803f53ccb2db1ea3b"
+    },
+    {
+      "path": "third_party/blink/renderer/core/timezone/timezone_controller.h",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/core/timezone/timezone_controller.h?format=TEXT",
+      "bytes": 3837,
+      "sha256": "ce117c893d79e4c4e61ea4d2c5d7cc752f4de294337b10100c2652cfca149e02"
+    },
+    {
+      "path": "third_party/blink/public/common/switches.h",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/public/common/switches.h?format=TEXT",
+      "bytes": 4098,
+      "sha256": "0a61bc2efd41ca42a5c8016b82792720e93c5d222a1d40baa669bdfe5cde93d7"
+    },
+    {
+      "path": "third_party/blink/common/switches.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/common/switches.cc?format=TEXT",
+      "bytes": 9748,
+      "sha256": "4fd43415023f4c451b8315738aa48cfa7b041879d28f94d0b01d658865be4039"
+    },
+    {
+      "path": "third_party/blink/renderer/core/frame/build.gni",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/core/frame/build.gni?format=TEXT",
+      "bytes": 8645,
+      "sha256": "17c57cf52916851823c96e78c07d148ab1178840552e55adc1ca2f0d1b11cef4"
+    },
+    {
+      "path": "content/browser/font_access/font_enumeration_data_source_win.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/content/browser/font_access/font_enumeration_data_source_win.cc?format=TEXT",
+      "bytes": 8836,
+      "sha256": "a67dcd01afdd8d203a2a230731a6ffad29ba0a992b73864eb25b07a1e45c9d52"
+    },
+    {
+      "path": "third_party/blink/renderer/controller/blink_initializer.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/controller/blink_initializer.cc?format=TEXT",
+      "bytes": 15135,
+      "sha256": "0aae2c064facca71147a517d41212e7d6d1b50d539a78a1d66ca0dcd536e2edc"
+    },
+    {
+      "path": "third_party/blink/renderer/core/timezone/build.gni",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/core/timezone/build.gni?format=TEXT",
+      "bytes": 230,
+      "sha256": "ff0ae40407126a3ff72ded90f0da67bfbe4dfe235acb82c952d7cce971463787"
+    },
+    {
+      "path": "third_party/blink/renderer/core/core_initializer.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/core/core_initializer.cc?format=TEXT",
+      "bytes": 8086,
+      "sha256": "60868d55d8291862c7e091537911c11bdae283cef872acb85d9f070d2568b757"
+    },
+    {
+      "path": "third_party/blink/renderer/core/workers/worker_backing_thread.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/core/workers/worker_backing_thread.cc?format=TEXT",
+      "bytes": 8940,
+      "sha256": "f522ff8887e16cc7589cbb18bdbf43bdfebbdb4316a185a18077be5adcf547eb"
+    },
+    {
+      "path": "build/vs_toolchain.py",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/build/vs_toolchain.py?format=TEXT",
+      "bytes": 28418,
+      "sha256": "032620538c8199207bbc9ebed1f884528f4f4a39000c4752ae33e5e8d6a481f6"
+    },
+    {
+      "path": "build/toolchain/win/setup_toolchain.py",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/build/toolchain/win/setup_toolchain.py?format=TEXT",
+      "bytes": 15133,
+      "sha256": "d44e8a20670fb92b794809e66cd874aafb48521731ec32e13684ef689fca18f1"
+    },
+    {
+      "path": "third_party/blink/renderer/core/inspector/inspector_emulation_agent.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/third_party/blink/renderer/core/inspector/inspector_emulation_agent.cc?format=TEXT",
+      "bytes": 50043,
+      "sha256": "72c9dfeb21bf39146f129f58a5a4a93c1ec7ff9ad41498ba42d64af1b2d51d73"
+    },
+    {
+      "path": "DEPS",
+      "url": "https://chromium.googlesource.com/chromium/src/+/d0c02bfad08ec92a6ffcf989e53cd995e6381a4c/DEPS?format=TEXT",
+      "bytes": 192396,
+      "sha256": "3535b3175635f9984c82a3f0c2a8e70f0ed2cfdb2a352f40446c9fddf2490703"
+    }
+  ]
+}

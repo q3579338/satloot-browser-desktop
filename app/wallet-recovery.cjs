@@ -1,0 +1,14 @@
+const fs=require('node:fs'),crypto=require('node:crypto');
+const {encryptDocument}=require('./encrypted-document.cjs');
+async function exportMetaMask({page,evaluateDOM,navigate,unlock,fillPassword,signal,onStep=()=>{}}){
+ onStep('解锁小狐狸');
+ await unlock();const home=page.url().split('#')[0],accounts=[];
+ async function list(){await navigate(home);await page.getByTestId('account-menu-icon').click();await page.getByTestId('multichain-account-cell-end-accessory').first().waitFor();}
+ onStep('读取账户列表');await list();const ids=await evaluateDOM("[...document.querySelectorAll('[data-testid^=multichain-account-cell-]')].filter(e=>e.querySelector('[data-testid=multichain-account-cell-end-accessory]')).map(e=>e.getAttribute('data-testid'))");if(!ids?.length||ids.length>200)throw Error('未能完整识别小狐狸账户列表');
+ for(const accountId of ids){if(signal.aborted)throw Error('导出已停止');await list();const selector='[data-testid='+JSON.stringify(accountId)+']',cell=page.locator(selector);const name=await evaluateDOM(`document.querySelector(${JSON.stringify(selector)})?.querySelector('[data-testid^="multichain-account-cell-name-"]')?.innerText||'账户'`);try{
+  onStep('打开账户详情');await cell.getByTestId('multichain-account-cell-end-accessory').click();await page.getByTestId('multichain-account-menu-item-accountDetails').click();onStep('确认本机钱包密码');await page.getByTestId('private-keys-action').click();await fillPassword();onStep('本机读取并加密私钥');await page.getByTestId('multichain-private-key-reveal-eip155:1').click();let key;const deadline=Date.now()+5000;while(Date.now()<deadline&&!signal.aborted){key=await evaluateDOM("document.querySelector('[data-testid=\"multichain-private-key-value-eip155:1\"]')?.innerText?.trim()");if(typeof key==='string'&&/^(?:0x)?[a-fA-F0-9]{64}$/.test(key))break;await new Promise(r=>setTimeout(r,100));}if(typeof key!=='string'||!/^(?:0x)?[a-fA-F0-9]{64}$/.test(key))throw Error('没有识别到有效 EVM 私钥');const bytes=Buffer.from(key.replace(/^0x/,''),'hex');try{const scalar=BigInt('0x'+bytes.toString('hex'));if(scalar===0n||scalar>=0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n)throw Error('密钥格式校验未通过');accounts.push({account:name.slice(0,120),chain:'evm',privateKey:'0x'+bytes.toString('hex'),ok:true});}finally{bytes.fill(0);}
+ }catch(e){onStep('导出未确认：'+(e.message.includes('EVM')?'未识别到 EVM 私钥':e.message.includes('secp')?'密钥格式校验未通过':'钱包页面步骤未完成'));accounts.push({account:name.slice(0,120),ok:false,error:'此账户未能导出，可能为硬件、只读账户或钱包界面尚不兼容'});}}
+ return accounts;
+}
+async function writeRecovery({target,password,profile,accounts}){const bytes=encryptDocument({format:'satloot-wallet-recovery',version:1,profileId:profile.id,profileName:profile.name,provider:'metamask',createdAt:new Date().toISOString(),accounts},password);fs.writeFileSync(target,bytes,{mode:0o600,flag:'wx'});return {ok:true,exported:accounts.filter(a=>a.ok).length,skipped:accounts.filter(a=>!a.ok).length};}
+module.exports={exportMetaMask,writeRecovery};

@@ -1,0 +1,11 @@
+.profile-clone-dialog{max-width:min(650px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto}
+.profile-clone-dialog h2{display:flex;align-items:center;gap:10px}
+.profile-clone-dialog p{line-height:1.7;overflow-wrap:anywhere}
+.profile-clone-dialog .copy-name{display:grid;gap:8px;font-weight:600;margin:20px 0}
+.profile-clone-dialog .copy-name input{width:100%;min-width:0;box-sizing:border-box}
+.copy-contents{padding-left:22px;line-height:1.8}
+.copy-close-note,.copy-progress{padding:14px 16px;border-radius:12px;background:#f4f0fb}
+.copy-progress{display:grid;gap:10px}
+.copy-progress progress{width:100%;accent-color:#9581b5}
+.profile-clone-dialog .modal-footer{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
+@media(max-width:480px){.profile-clone-dialog .modal-body,.profile-clone-dialog .modal-header,.profile-clone-dialog .modal-footer{padding:18px}.profile-clone-dialog h2{font-size:21px}.profile-clone-dialog .modal-footer button{flex:1;white-space:normal}}

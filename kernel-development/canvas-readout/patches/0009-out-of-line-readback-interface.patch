@@ -1,0 +1,36 @@
+diff --git a/gpu/command_buffer/client/gles2_interface.h b/gpu/command_buffer/client/gles2_interface.h
+--- a/gpu/command_buffer/client/gles2_interface.h
++++ b/gpu/command_buffer/client/gles2_interface.h
+@@ -108,10 +108,7 @@
+                                     GLsizei height,
+                                     GLenum format,
+                                     GLenum type,
+-                                    void* pixels) {
+-    ReadPixels(x, y, width, height, format, type, pixels);
+-    return false;
+-  }
++                                    void* pixels);
+ 
+   virtual void FreeSharedMemory(void*) {}
+ 
+diff --git a/gpu/command_buffer/client/gles2_interface.cc b/gpu/command_buffer/client/gles2_interface.cc
+--- a/gpu/command_buffer/client/gles2_interface.cc
++++ b/gpu/command_buffer/client/gles2_interface.cc
+@@ -8,6 +8,17 @@
+ 
+ namespace gpu {
+ namespace gles2 {
++
++bool GLES2Interface::ReadPixelsWithStatus(GLint x,
++                                         GLint y,
++                                         GLsizei width,
++                                         GLsizei height,
++                                         GLenum format,
++                                         GLenum type,
++                                         void* pixels) {
++  ReadPixels(x, y, width, height, format, type, pixels);
++  return false;
++}
+ 
+ bool GLES2Interface::CanCopySharedImageDirectlyToGLTexture(
+     bool is_opaque,

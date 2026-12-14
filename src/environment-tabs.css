@@ -1,0 +1,6 @@
+.environment-tabs button[data-environment-id]{position:relative;cursor:grab;user-select:none;flex-shrink:0}
+.environment-tabs button[data-environment-id]:active{cursor:grabbing}
+.environment-tabs button.insert-before{box-shadow:inset 3px 0 #8061b5}
+.environment-tabs button.insert-after{box-shadow:inset -3px 0 #8061b5}
+.environment-tabs[aria-busy=true] button[data-environment-id]{cursor:progress}
+.environment-order-notice{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

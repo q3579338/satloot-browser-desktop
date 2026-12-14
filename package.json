@@ -1,0 +1,28 @@
+{
+  "name": "satloot-browser",
+  "version": "0.7.94",
+  "private": true,
+  "description": "SATLOOT independent browser with isolated profiles and encrypted portable backups",
+  "main": "app/main.cjs",
+  "scripts": {
+    "start": "electron . --show-manager",
+    "build": "vite build",
+    "test": "node --test tests/*.test.cjs",
+    "build:native": "node scripts/build-desktop-host.cjs && node scripts/build-extension-folder.cjs && node scripts/build-password-suggestions.cjs && node scripts/build-quiet-startup.cjs && node scripts/build-native-window-prototype.cjs --manual",
+    "runtime": "node scripts/import-runtime.cjs",
+    "package": "node scripts/package-portable.cjs"
+  },
+  "dependencies": {
+    "lucide-react": "0.468.0",
+    "playwright-core": "1.64.1",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "electron": "45.0.0",
+    "prettier": "3.6.2",
+    "vite": "8.3.5"
+  },
+  "license": "MIT",
+  "repository": "github:q3579338/satloot-browser-desktop"
+}

@@ -1,0 +1,68 @@
+diff --git a/ui/gfx/win/satloot_private_font_collection.h b/ui/gfx/win/satloot_private_font_collection.h
+new file mode 100644
+--- /dev/null
++++ b/ui/gfx/win/satloot_private_font_collection.h
+@@ -0,0 +1,17 @@
++// Development-only native collection building block. Not linked into Chrome.
++#ifndef SATLOOT_PRIVATE_FONT_COLLECTION_H_
++#define SATLOOT_PRIVATE_FONT_COLLECTION_H_
++#include <dwrite_3.h>
++#include <string>
++#include <vector>
++namespace satloot {
++// Caller MUST first verify immutable packaged font paths/bytes against the
++// catalog, reject reparse points and untrusted paths, and retain them for the
++// lifetime of every collection/typeface. This function does not install fonts.
++// Failure is explicit: no system-font collection is silently substituted.
++HRESULT CreatePrivateFontCollection(
++    IDWriteFactory* factory,
++    const std::vector<std::wstring>& verified_font_paths,
++    IDWriteFontCollection1** collection);
++}  // namespace satloot
++#endif
+diff --git a/ui/gfx/win/satloot_private_font_collection.cc b/ui/gfx/win/satloot_private_font_collection.cc
+new file mode 100644
+--- /dev/null
++++ b/ui/gfx/win/satloot_private_font_collection.cc
+@@ -0,0 +1,41 @@
++#include "ui/gfx/win/satloot_private_font_collection.h"
++#include <wrl/client.h>
++namespace satloot {
++HRESULT CreatePrivateFontCollection(
++    IDWriteFactory* factory,
++    const std::vector<std::wstring>& verified_font_paths,
++    IDWriteFontCollection1** collection) {
++  if (!collection) return E_POINTER;
++  *collection = nullptr;
++  if (!factory || verified_font_paths.empty()) return E_INVALIDARG;
++  Microsoft::WRL::ComPtr<IDWriteFactory5> factory5;
++  HRESULT hr = factory->QueryInterface(IID_PPV_ARGS(&factory5));
++  if (FAILED(hr)) return hr;
++  Microsoft::WRL::ComPtr<IDWriteFontSetBuilder1> builder;
++  hr = factory5->CreateFontSetBuilder(&builder);
++  if (FAILED(hr)) return hr;
++  for (const auto& path : verified_font_paths) {
++    if (path.empty()) return E_INVALIDARG;
++    Microsoft::WRL::ComPtr<IDWriteFontFile> file;
++    hr = factory5->CreateFontFileReference(path.c_str(), nullptr, &file);
++    if (FAILED(hr)) return hr;
++    BOOL supported = FALSE;
++    DWRITE_FONT_FILE_TYPE type;
++    UINT32 faces = 0;
++    hr = file->Analyze(&supported, &type, nullptr, &faces);
++    if (FAILED(hr)) return hr;
++    if (!supported || !faces) return DWRITE_E_FILEFORMAT;
++    // Builder1 handles all TTC faces and variable font instances. Do not add
++    // the system font set: that would defeat a private collection.
++    hr = builder->AddFontFile(file.Get());
++    if (FAILED(hr)) return hr;
++  }
++  Microsoft::WRL::ComPtr<IDWriteFontSet> font_set;
++  hr = builder->CreateFontSet(&font_set);
++  if (FAILED(hr)) return hr;
++  Microsoft::WRL::ComPtr<IDWriteFactory3> factory3;
++  hr = factory5.As(&factory3);
++  if (FAILED(hr)) return hr;
++  return factory3->CreateFontCollectionFromFontSet(font_set.Get(), collection);
++}
++}  // namespace satloot

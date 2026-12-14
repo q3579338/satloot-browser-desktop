@@ -1,0 +1,26 @@
+diff --git a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc b/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
+--- a/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
++++ b/third_party/blink/renderer/modules/webgpu/gpu_adapter.cc
+@@ -127,19 +127,17 @@
+ GPUAdapterInfo* GPUAdapter::CreateAdapterInfoForAdapter() {
+   bool is_fallback_adapter = adapter_type_ == wgpu::AdapterType::CPU;
+ 
++  GPUAdapterInfo* info;
+   const auto* execution_context = gpu_ ? gpu_->GetExecutionContext() : nullptr;
+   if (satloot::ReduceGpuIdentityForOrigin(
+           execution_context ? execution_context->GetSecurityOrigin() : nullptr)) {
+     // WebGPU explicitly allows empty identifying strings. Keep true subgroup
+     // sizes and fallback status; do not claim another GPU or remove WebGPU.
+     // Both GPUAdapter.info and GPUDevice.adapterInfo use this factory.
+-    return MakeGarbageCollected<GPUAdapterInfo>(
++    info = MakeGarbageCollected<GPUAdapterInfo>(
+         String(), String(), subgroup_min_size_, subgroup_max_size_,
+         is_fallback_adapter);
+-  }
+-
+-  GPUAdapterInfo* info;
+-  if (RuntimeEnabledFeatures::WebGPUDeveloperFeaturesEnabled()) {
++  } else if (RuntimeEnabledFeatures::WebGPUDeveloperFeaturesEnabled()) {
+     // If WebGPU developer features have been enabled then provide all available
+     // adapter info values.
+     info = MakeGarbageCollected<GPUAdapterInfo>(

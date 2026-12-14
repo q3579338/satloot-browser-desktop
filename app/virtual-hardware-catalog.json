@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "sources": [
+    "https://download.nvidia.com/XFree86/Linux-x86_64/535.98/README/supportedchips.html",
+    "https://download.nvidia.com/XFree86/Linux-x86_64/595.45.04/README/supportedchips.html",
+    "Chromium d0c02bfad08ec92a6ffcf989e53cd995e6381a4c third_party/dawn/src/dawn/gpu_info.json"
+  ],
+  "gpus": [
+    {
+      "id": "nvidia-rtx-4070",
+      "label": "NVIDIA GeForce RTX 4070",
+      "webglVendor": "Google Inc. (NVIDIA)",
+      "webglRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "webgpu": {"vendor":"nvidia","architecture":"lovelace","device":"0x2786","description":"NVIDIA GeForce RTX 4070"}
+    },
+    {
+      "id": "nvidia-rtx-4080",
+      "label": "NVIDIA GeForce RTX 4080",
+      "webglVendor": "Google Inc. (NVIDIA)",
+      "webglRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4080 (0x00002704) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "webgpu": {"vendor":"nvidia","architecture":"lovelace","device":"0x2704","description":"NVIDIA GeForce RTX 4080"}
+    },
+    {
+      "id": "nvidia-rtx-4070-ti-super",
+      "label": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "webglVendor": "Google Inc. (NVIDIA)",
+      "webglRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti SUPER (0x00002689) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "webgpu": {"vendor":"nvidia","architecture":"lovelace","device":"0x2689","description":"NVIDIA GeForce RTX 4070 Ti SUPER"}
+    }
+  ],
+  "presets": [
+    {"id":"desktop-a","gpuId":"nvidia-rtx-4070","cpuThreads":8,"memoryGiB":16,"screen":{"width":1920,"height":1080}},
+    {"id":"desktop-b","gpuId":"nvidia-rtx-4070","cpuThreads":12,"memoryGiB":16,"screen":{"width":2560,"height":1440}},
+    {"id":"desktop-c","gpuId":"nvidia-rtx-4080","cpuThreads":16,"memoryGiB":32,"screen":{"width":2560,"height":1440}},
+    {"id":"desktop-d","gpuId":"nvidia-rtx-4080","cpuThreads":24,"memoryGiB":32,"screen":{"width":1920,"height":1080}},
+    {"id":"desktop-e","gpuId":"nvidia-rtx-4070-ti-super","cpuThreads":16,"memoryGiB":16,"screen":{"width":2560,"height":1440}},
+    {"id":"desktop-f","gpuId":"nvidia-rtx-4070-ti-super","cpuThreads":24,"memoryGiB":32,"screen":{"width":1920,"height":1200}}
+  ]
+}

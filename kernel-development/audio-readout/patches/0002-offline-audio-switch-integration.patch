@@ -1,0 +1,33 @@
+diff --git a/third_party/blink/public/common/switches.h b/third_party/blink/public/common/switches.h
+--- a/third_party/blink/public/common/switches.h
++++ b/third_party/blink/public/common/switches.h
+@@ -62,6 +62,7 @@
+ BLINK_COMMON_EXPORT extern const char kSatlootTimeZone[];
+ BLINK_COMMON_EXPORT extern const char kSatlootCanvasReadout[];
+ BLINK_COMMON_EXPORT extern const char kSatlootCanvasExceptions[];
++BLINK_COMMON_EXPORT extern const char kSatlootAudioReadout[];
+ BLINK_COMMON_EXPORT extern const char kShowContentfulPaintRects[];
+ BLINK_COMMON_EXPORT extern const char kShowLayoutShiftRegions[];
+ BLINK_COMMON_EXPORT extern const char kShowPaintRects[];
+diff --git a/third_party/blink/common/switches.cc b/third_party/blink/common/switches.cc
+--- a/third_party/blink/common/switches.cc
++++ b/third_party/blink/common/switches.cc
+@@ -167,6 +167,7 @@
+ 
+ // Missing: default login exceptions. Explicit 1, means no exceptions.
+ const char kSatlootCanvasExceptions[] = "satloot-canvas-exceptions";
++const char kSatlootAudioReadout[] = "satloot-audio-readout";
+ 
+ // Visibly render a border around paint rects in the web page to help debug
+ // and study painting behavior.  Unlike "show-paint-rects", this only visualizes
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -3199,6 +3199,7 @@
+         blink::switches::kSatlootTimeZone,
+         blink::switches::kSatlootCanvasReadout,
+         blink::switches::kSatlootCanvasExceptions,
++        blink::switches::kSatlootAudioReadout,
+ #if BUILDFLAG(IS_CHROMEOS)
+         ash::switches::kShortMergeSessionTimeoutForTest,  // For tests only.
+ #endif

@@ -1,0 +1,445 @@
+diff --git a/ui/gfx/win/direct_write.cc b/ui/gfx/win/direct_write.cc
+--- a/ui/gfx/win/direct_write.cc
++++ b/ui/gfx/win/direct_write.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "ui/gfx/win/direct_write.h"
++#include "ui/gfx/win/satloot_font_pack.h"
+ 
+ #include <dwrite.h>
+ #include <dwrite_2.h>
+@@ -35,6 +36,12 @@
+ 
+ bool GetFontCollection(Microsoft::WRL::ComPtr<IDWriteFactory>& factory,
+                        IDWriteFontCollection** collection) {
++  if (IsSatlootFontPackEnabled()) {
++    Microsoft::WRL::ComPtr<IDWriteFontCollection1> private_collection;
++    CHECK(SUCCEEDED(GetSatlootFontCollection(factory.Get(), &private_collection)));
++    CHECK(SUCCEEDED(private_collection.CopyTo(collection)));
++    return true;
++  }
+   if (!g_sideloaded_fonts) {
+     // Normal path - The DirectWrite font manager will use the system's font
+     // collection with no sideloading when passed `nullptr` for the collection.
+@@ -157,14 +164,19 @@
+   // SkFontMgr_DirectWrite increments this object's ref count.
+   Microsoft::WRL::ComPtr<IDWriteFontCollection> collection;
+   bool should_use_collection = GetFontCollection(factory, &collection);
+-  if (g_sideloaded_fonts) {
++  if (g_sideloaded_fonts || IsSatlootFontPackEnabled()) {
+     DCHECK(should_use_collection);
+   } else {
+     DCHECK(!should_use_collection);
+   }
+ 
++  Microsoft::WRL::ComPtr<IDWriteFontFallback> private_fallback;
++  if (IsSatlootFontPackEnabled()) {
++    CHECK(SUCCEEDED(GetSatlootFontFallback(factory.Get(), &private_fallback)));
++  }
+   sk_sp<SkFontMgr> direct_write_font_mgr = SkFontMgr_New_DirectWrite(
+-      factory.Get(), should_use_collection ? collection.Get() : nullptr);
++      factory.Get(), should_use_collection ? collection.Get() : nullptr,
++      private_fallback.Get());
+   CHECK(!!direct_write_font_mgr);
+ 
+   // Override the default skia font manager. This must be called before any
+@@ -222,7 +234,11 @@
+   CreateDWriteFactory(&factory);
+ 
+   Microsoft::WRL::ComPtr<IDWriteFontCollection> font_collection;
+-  if (FAILED(factory->GetSystemFontCollection(&font_collection))) {
++  if (IsSatlootFontPackEnabled()) {
++    Microsoft::WRL::ComPtr<IDWriteFontCollection1> private_collection;
++    CHECK(SUCCEEDED(GetSatlootFontCollection(factory.Get(), &private_collection)));
++    CHECK(SUCCEEDED(private_collection.As(&font_collection)));
++  } else if (FAILED(factory->GetSystemFontCollection(&font_collection))) {
+     return std::nullopt;
+   }
+ 
+diff --git a/ui/gfx/BUILD.gn b/ui/gfx/BUILD.gn
+--- a/ui/gfx/BUILD.gn
++++ b/ui/gfx/BUILD.gn
+@@ -329,6 +329,11 @@
+       "win/d3d_shared_fence.h",
+       "win/direct_write.cc",
+       "win/direct_write.h",
++      "win/satloot_private_font_collection.cc",
++      "win/satloot_private_font_collection.h",
++      "win/satloot_font_pack.cc",
++      "win/satloot_font_pack.h",
++      "win/satloot_font_pack_assets.inc",
+       "win/gdi_util.cc",
+       "win/gdi_util.h",
+       "win/get_elevation_icon.cc",
+@@ -354,6 +359,7 @@
+     ]
+     libs = [
+       "setupapi.lib",
++      "bcrypt.lib",
+       "dwmapi.lib",
+       "dwrite.lib",
+       "onecore.lib",
+diff --git a/content/browser/renderer_host/dwrite_font_proxy_impl_win.cc b/content/browser/renderer_host/dwrite_font_proxy_impl_win.cc
+--- a/content/browser/renderer_host/dwrite_font_proxy_impl_win.cc
++++ b/content/browser/renderer_host/dwrite_font_proxy_impl_win.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "content/browser/renderer_host/dwrite_font_proxy_impl_win.h"
++#include "ui/gfx/win/satloot_font_pack.h"
+ 
+ #include <windows.h>
+ 
+@@ -125,6 +126,11 @@
+ 
+ HRESULT GetLocalFontCollection(mswr::ComPtr<IDWriteFactory3>& factory,
+                                IDWriteFontCollection** collection) {
++  if (gfx::win::IsSatlootFontPackEnabled()) {
++    mswr::ComPtr<IDWriteFontCollection1> private_collection;
++    HRESULT hr = gfx::win::GetSatlootFontCollection(factory.Get(), &private_collection);
++    return FAILED(hr) ? hr : private_collection.CopyTo(collection);
++  }
+   if (!g_sideloaded_fonts) {
+     // Normal path - use the system's font collection with no sideloading.
+     return factory->GetSystemFontCollection(collection);
+@@ -353,6 +359,8 @@
+   // We pass handles for every path as the sandbox blocks direct access to font
+   // files in the renderer.
+   for (const auto& font_path : path_set) {
++    if (gfx::win::IsSatlootFontPackEnabled() &&
++        !gfx::win::IsSatlootFontPathAllowed(font_path)) return;
+     // Specify FLAG_WIN_EXCLUSIVE_WRITE to prevent base::File from opening the
+     // file with FILE_SHARE_WRITE access. FLAG_WIN_EXCLUSIVE_WRITE doesn't
+     // actually open the file for write access.
+@@ -389,7 +397,10 @@
+   if (factory2_ == nullptr || collection_ == nullptr)
+     return;
+   if (font_fallback_ == nullptr) {
+-    if (FAILED(factory2_->GetSystemFontFallback(&font_fallback_))) {
++    HRESULT hr = gfx::win::IsSatlootFontPackEnabled()
++        ? gfx::win::GetSatlootFontFallback(factory_.Get(), &font_fallback_)
++        : factory2_->GetSystemFontFallback(&font_fallback_);
++    if (FAILED(hr)) {
+       return;
+     }
+   }
+@@ -558,6 +569,8 @@
+     return;
+   }
+ 
++  if (gfx::win::IsSatlootFontPackEnabled() &&
++      !gfx::win::IsSatlootFontPathAllowed(font_file_pathname)) return;
+   base::FilePath path(font_file_pathname);
+ 
+   // Have the Browser process open the font file and send the handle to the
+diff --git a/components/services/font_data/dwrite_local_font_matcher.cc b/components/services/font_data/dwrite_local_font_matcher.cc
+--- a/components/services/font_data/dwrite_local_font_matcher.cc
++++ b/components/services/font_data/dwrite_local_font_matcher.cc
+@@ -9,6 +9,8 @@
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/trace_event/trace_event.h"
+ #include "ui/gfx/win/direct_write.h"
++#include "ui/gfx/win/satloot_font_pack.h"
++#include "base/check.h"
+ 
+ namespace font_data_service {
+ 
+@@ -141,6 +143,12 @@
+ 
+ void DWriteLocalFontMatcher::GetLocalFontSet(
+     const Microsoft::WRL::ComPtr<IDWriteFactory3>& factory3) {
++  if (gfx::win::IsSatlootFontPackEnabled()) {
++    Microsoft::WRL::ComPtr<IDWriteFontCollection1> collection;
++    CHECK(SUCCEEDED(gfx::win::GetSatlootFontCollection(factory3.Get(), &collection)));
++    CHECK(SUCCEEDED(collection->GetFontSet(&system_font_set_)));
++    return;
++  }
+   const std::vector<base::FilePath>* sideloaded_fonts =
+       gfx::win::GetSideloadedFontsForTesting();  // IN-TEST
+   if (!sideloaded_fonts) {
+diff --git a/components/services/font_data/font_data_service_impl.cc b/components/services/font_data/font_data_service_impl.cc
+--- a/components/services/font_data/font_data_service_impl.cc
++++ b/components/services/font_data/font_data_service_impl.cc
+@@ -6,6 +6,9 @@
+ 
+ #if BUILDFLAG(IS_WIN)
+ #include <windows.h>
++#include "ui/gfx/win/direct_write.h"
++#include "ui/gfx/win/satloot_font_pack.h"
++#include "third_party/skia/include/ports/SkTypeface_win.h"
+ #endif  // BUILDFLAG(IS_WIN)
+ 
+ #include <algorithm>
+@@ -80,6 +83,22 @@
+   service->BindReceiver(std::move(receiver));
+ }
+ 
++sk_sp<SkFontMgr> CreateFontManagerForBrowserPolicy() {
++#if BUILDFLAG(IS_WIN)
++  if (gfx::win::IsSatlootFontPackEnabled()) {
++    Microsoft::WRL::ComPtr<IDWriteFactory> factory;
++    gfx::win::CreateDWriteFactory(&factory);
++    CHECK(factory);
++    Microsoft::WRL::ComPtr<IDWriteFontCollection1> collection;
++    Microsoft::WRL::ComPtr<IDWriteFontFallback> fallback;
++    CHECK(SUCCEEDED(gfx::win::GetSatlootFontCollection(factory.Get(), &collection)));
++    CHECK(SUCCEEDED(gfx::win::GetSatlootFontFallback(factory.Get(), &fallback)));
++    return SkFontMgr_New_DirectWrite(factory.Get(), collection.Get(), fallback.Get());
++  }
++#endif
++  return skia::DefaultFontMgr();
++}
++
+ constexpr SkFontStyle::Slant ConvertToFontStyle(mojom::TypefaceSlant slant) {
+   switch (slant) {
+     case mojom::TypefaceSlant::kRoman:
+@@ -102,7 +121,7 @@
+ FontDataServiceImpl::MappedAsset::~MappedAsset() = default;
+ 
+ FontDataServiceImpl::FontDataServiceImpl()
+-    : font_manager_(skia::DefaultFontMgr()),
++    : font_manager_(CreateFontManagerForBrowserPolicy()),
+       unmatched_families_(kUnmatchedFamilyCacheSize),
+       local_font_matcher_(LocalFontMatcher::Create()) {
+   CHECK(font_manager_);
+@@ -137,6 +156,10 @@
+       "Chrome.FontDataService.FileHandlePathReferencesParent",
+       font_file_path.ReferencesParent());
+ 
++#if BUILDFLAG(IS_WIN)
++  if (gfx::win::IsSatlootFontPackEnabled() &&
++      !gfx::win::IsSatlootFontPathAllowed(font_file_path.value())) return {};
++#endif
+   auto font_file =
+       base::File(font_file_path, base::File::FLAG_OPEN | base::File::FLAG_READ |
+                                      base::File::FLAG_WIN_EXCLUSIVE_WRITE);
+@@ -565,6 +588,13 @@
+         "Chrome.FontDataService.MatchLocalFont.FilterSuccess",
+         match.has_value());
+     if (match) {
++#if BUILDFLAG(IS_WIN)
++      if (gfx::win::IsSatlootFontPackEnabled() &&
++          !gfx::win::IsSatlootFontPathAllowed(match->file_path.value())) {
++        std::move(callback).Run(nullptr);
++        return;
++      }
++#endif
+       base::File font_file(match->file_path,
+                            base::File::FLAG_OPEN | base::File::FLAG_READ |
+                                base::File::FLAG_WIN_EXCLUSIVE_WRITE);
+diff --git a/content/browser/font_access/font_enumeration_data_source_win.cc b/content/browser/font_access/font_enumeration_data_source_win.cc
+--- a/content/browser/font_access/font_enumeration_data_source_win.cc
++++ b/content/browser/font_access/font_enumeration_data_source_win.cc
+@@ -19,6 +19,8 @@
+ #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+ #include "third_party/blink/public/common/font_access/font_enumeration_table.pb.h"
+ #include "ui/gfx/win/direct_write.h"
++#include "ui/gfx/win/satloot_font_pack.h"
++#include "base/check.h"
+ 
+ namespace content {
+ 
+@@ -40,6 +42,12 @@
+   if (!factory)
+     return collection;
+ 
++  if (gfx::win::IsSatlootFontPackEnabled()) {
++    Microsoft::WRL::ComPtr<IDWriteFontCollection1> private_collection;
++    CHECK(SUCCEEDED(gfx::win::GetSatlootFontCollection(factory.Get(), &private_collection)));
++    CHECK(SUCCEEDED(private_collection.As(&collection)));
++    return collection;
++  }
+   HRESULT hr = factory->GetSystemFontCollection(&collection);
+   if (FAILED(hr))
+     collection = nullptr;
+diff --git a/ui/gfx/win/satloot_font_pack.h b/ui/gfx/win/satloot_font_pack.h
+new file mode 100644
+--- /dev/null
++++ b/ui/gfx/win/satloot_font_pack.h
+@@ -0,0 +1,15 @@
++// Development-only, fixed immutable browser font pack; default remains native.
++#ifndef UI_GFX_WIN_SATLOOT_FONT_PACK_H_
++#define UI_GFX_WIN_SATLOOT_FONT_PACK_H_
++#include <dwrite_3.h>
++#include <string>
++#include "base/component_export.h"
++namespace gfx::win {
++COMPONENT_EXPORT(GFX) bool IsSatlootFontPackEnabled();
++COMPONENT_EXPORT(GFX) bool IsSatlootFontPathAllowed(const std::wstring& path);
++COMPONENT_EXPORT(GFX) HRESULT GetSatlootFontCollection(
++    IDWriteFactory* factory, IDWriteFontCollection1** collection);
++COMPONENT_EXPORT(GFX) HRESULT GetSatlootFontFallback(
++    IDWriteFactory* factory, IDWriteFontFallback** fallback);
++}  // namespace gfx::win
++#endif
+diff --git a/ui/gfx/win/satloot_font_pack.cc b/ui/gfx/win/satloot_font_pack.cc
+new file mode 100644
+--- /dev/null
++++ b/ui/gfx/win/satloot_font_pack.cc
+@@ -0,0 +1,149 @@
++#include "ui/gfx/win/satloot_font_pack.h"
++#include <windows.h>
++#include <bcrypt.h>
++#include <wrl/client.h>
++#include <array>
++#include <string>
++#include <vector>
++#include "base/check.h"
++#include "base/check_op.h"
++#include "base/command_line.h"
++#include "base/no_destructor.h"
++#include "base/synchronization/lock.h"
++#include "base/win/scoped_handle.h"
++#include "ui/gfx/win/satloot_private_font_collection.h"
++#include "ui/gfx/win/satloot_font_pack_assets.inc"
++
++namespace gfx::win {
++namespace {
++using Microsoft::WRL::ComPtr;
++constexpr char kSwitch[] = "satloot-font-pack";
++constexpr char kPack[] = "noto-basic-v1";
++struct PackState {
++  base::Lock lock;
++  bool attempted = false;
++  HRESULT status = E_FAIL;
++  ComPtr<IDWriteFontCollection1> collection;
++  ComPtr<IDWriteFontFallback> fallback;
++  // Retain no-write/no-delete file handles and directory handles. Files
++  // validated once cannot be replaced before DirectWrite lazily reads them.
++  std::vector<base::win::ScopedHandle> retained;
++};
++PackState& State() { static base::NoDestructor<PackState> state; return *state; }
++bool SafeHandle(HANDLE handle, bool directory) {
++  FILE_ATTRIBUTE_TAG_INFO info{};
++  return GetFileInformationByHandleEx(handle,FileAttributeTagInfo,&info,sizeof(info)) &&
++      !(info.FileAttributes&FILE_ATTRIBUTE_REPARSE_POINT) &&
++      (!!(info.FileAttributes&FILE_ATTRIBUTE_DIRECTORY)==directory);
++}
++HRESULT VerifyFile(HANDLE file, const FontAsset& asset) {
++  LARGE_INTEGER length{};
++  if(!GetFileSizeEx(file,&length)||length.QuadPart!=asset.bytes)return E_FAIL;
++  BCRYPT_ALG_HANDLE algorithm=nullptr; BCRYPT_HASH_HANDLE hash=nullptr;
++  if(BCryptOpenAlgorithmProvider(&algorithm,BCRYPT_SHA256_ALGORITHM,nullptr,0)<0)return E_FAIL;
++  DWORD object_size=0,copied=0;
++  NTSTATUS result=BCryptGetProperty(algorithm,BCRYPT_OBJECT_LENGTH,
++      reinterpret_cast<PUCHAR>(&object_size),sizeof(object_size),&copied,0);
++  std::vector<UCHAR> object(object_size),buffer(65536);
++  if(result>=0)result=BCryptCreateHash(algorithm,&hash,object.data(),object_size,nullptr,0,0);
++  DWORD read=0; bool success=result>=0;
++  while(success){
++    if(!ReadFile(file,buffer.data(),static_cast<DWORD>(buffer.size()),&read,nullptr)){success=false;break;}
++    if(!read)break;
++    if(BCryptHashData(hash,buffer.data(),read,0)<0){success=false;break;}
++  }
++  std::array<UCHAR,32> digest{};
++  if(success)success=BCryptFinishHash(hash,digest.data(),static_cast<ULONG>(digest.size()),0)>=0;
++  if(hash)BCryptDestroyHash(hash);
++  BCryptCloseAlgorithmProvider(algorithm,0);
++  if(!success)return E_FAIL;
++  constexpr char hex[]="0123456789abcdef";
++  std::string actual;actual.reserve(64);
++  for(UCHAR byte:digest){actual.push_back(hex[byte>>4]);actual.push_back(hex[byte&15]);}
++  return actual==asset.sha256?S_OK:E_FAIL;
++}
++HRESULT Build(IDWriteFactory* factory, PackState& state) {
++  std::vector<wchar_t> executable(32768);
++  DWORD count=GetModuleFileNameW(nullptr,executable.data(),static_cast<DWORD>(executable.size()));
++  if(!count||count>=executable.size())return E_FAIL;
++  const std::wstring path(executable.data(),count);
++  const auto slash=path.find_last_of(L"\\/");if(slash==std::wstring::npos)return E_FAIL;
++  const std::wstring root=path.substr(0,slash)+L"\\satloot-fonts\\noto-basic-v1";
++  // Pin all ancestor directories as non-reparse, non-deletable handles. No
++  // supplied path, junction, downloaded font or profile directory is accepted.
++  for(size_t pos=3;pos<=root.size();++pos){
++    if(pos<root.size()&&root[pos]!=L'\\')continue;
++    base::win::ScopedHandle directory(CreateFileW(root.substr(0,pos).c_str(),FILE_READ_ATTRIBUTES,
++        FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,
++        FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
++    if(!directory.is_valid()||!SafeHandle(directory.get(),true))return E_FAIL;
++    state.retained.push_back(std::move(directory));
++  }
++  std::vector<std::wstring> paths;
++  for(const auto& asset:kFontAssets){
++    const std::wstring full=root+L"\\"+asset.relative;
++    // Each family directory is also fixed and checked before a file is opened.
++    const std::wstring family=full.substr(0,full.find_last_of(L'\\'));
++    base::win::ScopedHandle directory(CreateFileW(family.c_str(),FILE_READ_ATTRIBUTES,
++        FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,
++        FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
++    if(!directory.is_valid()||!SafeHandle(directory.get(),true))return E_FAIL;
++    state.retained.push_back(std::move(directory));
++    base::win::ScopedHandle file(CreateFileW(full.c_str(),GENERIC_READ,FILE_SHARE_READ,
++        nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
++    if(!file.is_valid()||!SafeHandle(file.get(),false))return E_FAIL;
++    HRESULT hr=VerifyFile(file.get(),asset);if(FAILED(hr))return hr;
++    state.retained.push_back(std::move(file));paths.push_back(full);
++  }
++  HRESULT hr=satloot::CreatePrivateFontCollection(factory,paths,&state.collection);
++  if(FAILED(hr))return hr;
++  ComPtr<IDWriteFactory2> factory2;hr=factory->QueryInterface(IID_PPV_ARGS(&factory2));
++  if(FAILED(hr))return hr;
++  ComPtr<IDWriteFontFallbackBuilder> builder;hr=factory2->CreateFontFallbackBuilder(&builder);
++  if(FAILED(hr))return hr;
++  const DWRITE_UNICODE_RANGE range={0,0x10ffff};
++  const wchar_t* families[]={L"Noto Sans",L"Noto Sans SC",L"Noto Serif",L"Noto Sans Mono",L"Noto Color Emoji"};
++  hr=builder->AddMapping(&range,1,families,5,state.collection.Get(),nullptr,nullptr,1.0f);
++  if(FAILED(hr))return hr;
++  // No AddMappings(system fallback). Unsupported characters stay unsupported.
++  return builder->CreateFontFallback(&state.fallback);
++}
++HRESULT Prepare(IDWriteFactory* factory, PackState& state) {
++  if(!state.attempted){state.attempted=true;state.status=Build(factory,state);}
++  return state.status;
++}
++}  // namespace
++bool IsSatlootFontPackEnabled() {
++  // The collection is opened only by the browser, never by sandboxed children.
++  // Renderer/Worker access stays on the existing read-only font broker IPC.
++  static const bool enabled=[](){const auto* command=base::CommandLine::ForCurrentProcess();
++    if(!command->HasSwitch(kSwitch))return false;
++    CHECK_EQ(command->GetSwitchValueASCII(kSwitch),kPack);
++    return !command->HasSwitch("type");}();
++  return enabled;
++}
++HRESULT GetSatlootFontCollection(IDWriteFactory* factory,IDWriteFontCollection1** out) {
++  if(!out)return E_POINTER;*out=nullptr;if(!factory||!IsSatlootFontPackEnabled())return E_INVALIDARG;
++  auto& state=State();base::AutoLock lock(state.lock);HRESULT hr=Prepare(factory,state);
++  return FAILED(hr)?hr:state.collection.CopyTo(out);
++}
++bool IsSatlootFontPathAllowed(const std::wstring& path) {
++  if(!IsSatlootFontPackEnabled())return false;
++  std::vector<wchar_t> executable(32768);
++  DWORD length=GetModuleFileNameW(nullptr,executable.data(),static_cast<DWORD>(executable.size()));
++  if(!length||length>=executable.size())return false;
++  const std::wstring module(executable.data(),length);
++  const auto slash=module.find_last_of(L"\\/");if(slash==std::wstring::npos)return false;
++  const std::wstring root=module.substr(0,slash)+L"\\satloot-fonts\\noto-basic-v1\\";
++  for(const auto& asset:kFontAssets){
++    const std::wstring expected=root+asset.relative;
++    if(CompareStringOrdinal(path.c_str(),-1,expected.c_str(),-1,TRUE)==CSTR_EQUAL)return true;
++  }
++  return false;
++}
++HRESULT GetSatlootFontFallback(IDWriteFactory* factory,IDWriteFontFallback** out) {
++  if(!out)return E_POINTER;*out=nullptr;if(!factory||!IsSatlootFontPackEnabled())return E_INVALIDARG;
++  auto& state=State();base::AutoLock lock(state.lock);HRESULT hr=Prepare(factory,state);
++  return FAILED(hr)?hr:state.fallback.CopyTo(out);
++}
++}  // namespace gfx::win
+diff --git a/ui/gfx/win/satloot_font_pack_assets.inc b/ui/gfx/win/satloot_font_pack_assets.inc
+new file mode 100644
+--- /dev/null
++++ b/ui/gfx/win/satloot_font_pack_assets.inc
+@@ -0,0 +1,11 @@
++// Generated from pinned fonts/sources.json. Never caller-supplied.
++struct FontAsset { const wchar_t* relative; long long bytes; const char* sha256; };
++constexpr FontAsset kFontAssets[] = {
++  {L"notosans\\NotoSans[wdth,wght].ttf", 2049096, "bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d"},
++  {L"notosans\\NotoSans-Italic[wdth,wght].ttf", 2322640, "58e6e0ebd1931b29a365aa2d3e2ee9a9e831a3af7cf3ad1462d4e72154f0b291"},
++  {L"notoserif\\NotoSerif[wdth,wght].ttf", 1887192, "4d8e6761424656867019081a1a01336f3cb086982682698714054fc33f782713"},
++  {L"notoserif\\NotoSerif-Italic[wdth,wght].ttf", 2448496, "e87acbc6c0efd0d9a20d6a8cbbda2b266c14be3a3a6f5af8ec9d7b2460570ad1"},
++  {L"notosansmono\\NotoSansMono[wdth,wght].ttf", 1708408, "2cb2adb378a8f574213e23df697050b83c54c27df465a2015552740b2769a081"},
++  {L"notosanssc\\NotoSansSC[wght].ttf", 17772300, "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"},
++  {L"notocoloremoji\\NotoColorEmoji-Regular.ttf", 25332736, "4d82a18d8d95f60ba883ce242bbadbf84a576e987745dd7ba38d71c67cff2d73"},
++};

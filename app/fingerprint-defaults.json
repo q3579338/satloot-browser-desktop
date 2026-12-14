@@ -1,0 +1,4 @@
+{
+  "features": {"canvas": true, "webgl": true, "audio": true},
+  "exceptions": ["accounts.google.com", "x.com", "twitter.com", "justlend.org"]
+}

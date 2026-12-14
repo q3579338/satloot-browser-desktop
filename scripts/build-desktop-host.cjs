@@ -1,0 +1,11 @@
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {execFileSync}=require('node:child_process');
+const root=path.resolve(__dirname,'..'),source=path.join(root,'native','DesktopHost.cs');
+const dest=path.join(root,'app','native');fs.mkdirSync(dest,{recursive:true});
+const compiler=path.join(process.env.WINDIR||'C:/Windows','Microsoft.NET','Framework64','v4.0.30319','csc.exe');
+const executable=path.join(dest,'desktop-host.exe');
+const extra=path.join(root,'native','DesktopControl.cs');
+execFileSync(compiler,['/nologo','/target:exe','/platform:x64','/optimize+','/reference:System.Web.Extensions.dll','/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/out:'+executable,source,extra],{windowsHide:true,stdio:'pipe'});
+const sha=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const manifest={format:1,platform:'win32-x64',sourceSha256:sha(source),sources:{'DesktopHost.cs':sha(source),'DesktopControl.cs':sha(extra)},sha256:sha(executable),file:'desktop-host.exe'};
+fs.writeFileSync(path.join(dest,'manifest.json'),JSON.stringify(manifest,null,2));console.log(JSON.stringify(manifest));

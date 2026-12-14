@@ -1,0 +1,131 @@
+# Origin: SATLOOT-authored; original Chromium notices retained.
+# Chromium base: d0c02bfad08ec92a6ffcf989e53cd995e6381a4c
+# Requires: 0005-native-canvas-exceptions-v1.patch
+# Scope: exact-frame Offscreen source API metadata for HTML placeholder PNG exports.
+# State: native source implementation; full Chromium build/runtime pending.
+
+diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+--- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
++++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+@@ -1447,6 +1447,14 @@
+   return image_bitmap;
+ }
+ 
++bool HTMLCanvasElement::HasCanvas2DReadoutSource() const {
++  if (context_)
++    return context_->IsRenderingContext2D();
++  return HasOffscreenCanvasFrame() &&
++         OffscreenCanvasFrame()->GetRenderingApi() ==
++             ExportedCanvasResource::RenderingApi::k2D;
++}
++
+ String HTMLCanvasElement::ToDataURLInternal(
+     const String& mime_type,
+     const double& quality,
+@@ -1459,7 +1467,7 @@
+       ImageEncoderUtils::ToEncodingMimeType(mime_type);
+ 
+   scoped_refptr<StaticBitmapImage> image_bitmap = Snapshot(source_buffer);
+-  if (context_ && context_->IsRenderingContext2D() && GetExecutionContext()) {
++  if (HasCanvas2DReadoutSource() && GetExecutionContext()) {
+     image_bitmap = satloot::CopyCanvasPngReadoutIfNeeded(
+         image_bitmap, encoding_mime_type,
+         GetExecutionContext()->GetSecurityOrigin());
+@@ -1568,7 +1576,7 @@
+ 
+   CanvasAsyncBlobCreator* async_creator = nullptr;
+   scoped_refptr<StaticBitmapImage> image_bitmap = Snapshot(kBackBuffer);
+-  if (context_ && context_->IsRenderingContext2D()) {
++  if (HasCanvas2DReadoutSource()) {
+     image_bitmap = satloot::CopyCanvasPngReadoutIfNeeded(
+         image_bitmap, encoding_mime_type,
+         GetExecutionContext()->GetSecurityOrigin());
+diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.h b/third_party/blink/renderer/core/html/canvas/html_canvas_element.h
+--- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.h
++++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.h
+@@ -371,6 +371,7 @@
+   bool IsCanvasClear() { return canvas_is_clear_; }
+ 
+   bool IsPlaceholder() const override { return IsOffscreenCanvasRegistered(); }
++  bool HasCanvas2DReadoutSource() const;
+ 
+   bool CanStartSelection() const override;
+ 
+diff --git a/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc b/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
+--- a/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
++++ b/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
+@@ -813,8 +813,31 @@
+     return false;
+   }
+ 
+-  auto exported_resource =
+-      base::MakeRefCounted<ExportedCanvasResource>(std::move(canvas_resource));
++  using FrameApi = ExportedCanvasResource::RenderingApi;
++  FrameApi frame_api = FrameApi::kUnknown;
++  if (context_) {
++    switch (context_->GetRenderingAPI()) {
++      case CanvasRenderingContext::CanvasRenderingAPI::kUnknown:
++        break;
++      case CanvasRenderingContext::CanvasRenderingAPI::k2D:
++        frame_api = FrameApi::k2D;
++        break;
++      case CanvasRenderingContext::CanvasRenderingAPI::kWebgl:
++        frame_api = FrameApi::kWebGL;
++        break;
++      case CanvasRenderingContext::CanvasRenderingAPI::kWebgl2:
++        frame_api = FrameApi::kWebGL2;
++        break;
++      case CanvasRenderingContext::CanvasRenderingAPI::kBitmaprenderer:
++        frame_api = FrameApi::kBitmapRenderer;
++        break;
++      case CanvasRenderingContext::CanvasRenderingAPI::kWebgpu:
++        frame_api = FrameApi::kWebGPU;
++        break;
++    }
++  }
++  auto exported_resource = base::MakeRefCounted<ExportedCanvasResource>(
++      std::move(canvas_resource), frame_api);
+ 
+   auto* dispatcher = GetOrCreateResourceDispatcher();
+   if (placeholder_client_) {
+diff --git a/third_party/blink/renderer/platform/graphics/exported_canvas_resource.cc b/third_party/blink/renderer/platform/graphics/exported_canvas_resource.cc
+--- a/third_party/blink/renderer/platform/graphics/exported_canvas_resource.cc
++++ b/third_party/blink/renderer/platform/graphics/exported_canvas_resource.cc
+@@ -11,8 +11,9 @@
+ namespace blink {
+ 
+ ExportedCanvasResource::ExportedCanvasResource(
+-    scoped_refptr<CanvasResource> resource)
+-    : resource_(std::move(resource)) {
++    scoped_refptr<CanvasResource> resource,
++    RenderingApi rendering_api)
++    : resource_(std::move(resource)), rendering_api_(rendering_api) {
+   CHECK(resource_);
+   CHECK(!resource_->is_cross_thread());
+ }
+diff --git a/third_party/blink/renderer/platform/graphics/exported_canvas_resource.h b/third_party/blink/renderer/platform/graphics/exported_canvas_resource.h
+--- a/third_party/blink/renderer/platform/graphics/exported_canvas_resource.h
++++ b/third_party/blink/renderer/platform/graphics/exported_canvas_resource.h
+@@ -19,7 +19,13 @@
+ class PLATFORM_EXPORT ExportedCanvasResource
+     : public ThreadSafeRefCounted<ExportedCanvasResource> {
+  public:
+-  explicit ExportedCanvasResource(scoped_refptr<CanvasResource> resource);
++  // Native-only immutable metadata travels with this exact frame resource.
++  // Do not infer 2D from pixels, the HTML placeholder, or a separate async event.
++  enum class RenderingApi { kUnknown, k2D, kWebGL, kWebGL2, kBitmapRenderer, kWebGPU };
++  explicit ExportedCanvasResource(
++      scoped_refptr<CanvasResource> resource,
++      RenderingApi rendering_api = RenderingApi::kUnknown);
++  RenderingApi GetRenderingApi() const { return rendering_api_; }
+   ~ExportedCanvasResource();
+ 
+   static void OnPlaceholderReleasedResource(
+@@ -37,6 +43,7 @@
+ 
+  private:
+   scoped_refptr<CanvasResource> resource_;
++  const RenderingApi rendering_api_;
+ };
+ 
+ }  // namespace blink

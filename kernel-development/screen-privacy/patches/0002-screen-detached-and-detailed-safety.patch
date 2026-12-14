@@ -1,0 +1,123 @@
+diff --git a/third_party/blink/renderer/core/frame/screen.h b/third_party/blink/renderer/core/frame/screen.h
+--- a/third_party/blink/renderer/core/frame/screen.h
++++ b/third_party/blink/renderer/core/frame/screen.h
+@@ -83,6 +83,7 @@
+   static constexpr int64_t kInvalidDisplayId = -1;
+   int64_t DisplayId() const { return display_id_; }
+   void UpdateDisplayId(int64_t display_id) { display_id_ = display_id; }
++  bool IsDetailedScreen() const { return detailed_screen_; }
+ 
+  protected:
+   // Helpers to access screen information.
+diff --git a/third_party/blink/renderer/modules/screen_orientation/screen_orientation.h b/third_party/blink/renderer/modules/screen_orientation/screen_orientation.h
+--- a/third_party/blink/renderer/modules/screen_orientation/screen_orientation.h
++++ b/third_party/blink/renderer/modules/screen_orientation/screen_orientation.h
+@@ -41,6 +41,7 @@
+ 
+   V8OrientationType type() const;
+   uint16_t angle() const;
++  void SetDetailedScreen(bool value) { detailed_screen_ = value; }
+ 
+   void SetType(display::mojom::blink::ScreenOrientation);
+   void SetAngle(uint16_t);
+@@ -63,6 +64,7 @@
+ 
+   display::mojom::blink::ScreenOrientation type_;
+   uint16_t angle_;
++  bool detailed_screen_ = false;
+ };
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/renderer/modules/screen_orientation/screen_screen_orientation.cc b/third_party/blink/renderer/modules/screen_orientation/screen_screen_orientation.cc
+--- a/third_party/blink/renderer/modules/screen_orientation/screen_screen_orientation.cc
++++ b/third_party/blink/renderer/modules/screen_orientation/screen_screen_orientation.cc
+@@ -29,8 +29,10 @@
+   if (!window)
+     return nullptr;
+ 
+-  if (!self.orientation_)
++  if (!self.orientation_) {
+     self.orientation_ = ScreenOrientation::Create(window);
++    self.orientation_->SetDetailedScreen(screen.IsDetailedScreen());
++  }
+ 
+   return self.orientation_.Get();
+ }
+diff --git a/third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc b/third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc
+--- a/third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc
++++ b/third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc
+@@ -89,13 +89,18 @@
+ }
+ 
+ V8OrientationType ScreenOrientation::type() const {
+-  const auto privacy = satloot::ScreenPolicyForOrigin(GetExecutionContext()->GetSecurityOrigin());
++  auto* context = GetExecutionContext();
++  const auto privacy = !detailed_screen_ && context
++      ? satloot::ScreenPolicyForOrigin(context->GetSecurityOrigin())
++      : satloot::ScreenPolicy{};
+   if (privacy.enabled) return V8OrientationType(privacy.width >= privacy.height ? V8OrientationType::Enum::kLandscapePrimary : V8OrientationType::Enum::kPortraitPrimary);
+   return V8OrientationType(OrientationTypeToV8Enum(type_));
+ }
+ 
+ uint16_t ScreenOrientation::angle() const {
+-  if (satloot::ScreenPolicyForOrigin(GetExecutionContext()->GetSecurityOrigin()).enabled) return 0;
++  auto* context = GetExecutionContext();
++  if (!detailed_screen_ && context &&
++      satloot::ScreenPolicyForOrigin(context->GetSecurityOrigin()).enabled) return 0;
+   return angle_;
+ }
+ 
+diff --git a/third_party/blink/renderer/core/css/media_values.cc b/third_party/blink/renderer/core/css/media_values.cc
+--- a/third_party/blink/renderer/core/css/media_values.cc
++++ b/third_party/blink/renderer/core/css/media_values.cc
+@@ -10,7 +10,6 @@
+ #include "third_party/blink/renderer/core/css/css_to_length_conversion_data.h"
+ #include "third_party/blink/renderer/core/css/media_feature_overrides.h"
+ #include "third_party/blink/renderer/core/css/media_values.h"
+-#include "third_party/blink/renderer/core/frame/satloot_screen_policy.h"
+ #include "third_party/blink/renderer/core/css/media_values_cached.h"
+ #include "third_party/blink/renderer/core/css/media_values_dynamic.h"
+ #include "third_party/blink/renderer/core/css/style_engine.h"
+@@ -165,7 +164,9 @@
+ }
+ 
+ int MediaValues::CalculateDeviceWidth(LocalFrame* frame) {
+-  const auto privacy = satloot::ScreenPolicyForOrigin(frame->GetDocument()->GetSecurityOrigin());
++  const auto privacy = frame && frame->GetDocument()
++      ? satloot::ScreenPolicyForOrigin(frame->GetDocument()->GetSecurityOrigin())
++      : satloot::ScreenPolicy{};
+   if (privacy.enabled) return privacy.width;
+   DCHECK(frame && frame->View() && frame->GetSettings() && frame->GetPage());
+   const display::ScreenInfo& screen_info =
+@@ -179,7 +180,9 @@
+ }
+ 
+ int MediaValues::CalculateDeviceHeight(LocalFrame* frame) {
+-  const auto privacy = satloot::ScreenPolicyForOrigin(frame->GetDocument()->GetSecurityOrigin());
++  const auto privacy = frame && frame->GetDocument()
++      ? satloot::ScreenPolicyForOrigin(frame->GetDocument()->GetSecurityOrigin())
++      : satloot::ScreenPolicy{};
+   if (privacy.enabled) return privacy.height;
+   DCHECK(frame && frame->View() && frame->GetSettings() && frame->GetPage());
+   const display::ScreenInfo& screen_info =
+diff --git a/third_party/blink/web_tests/external/wpt/css/cssom-view/screen-size-consistency.html b/third_party/blink/web_tests/external/wpt/css/cssom-view/screen-size-consistency.html
+--- a/third_party/blink/web_tests/external/wpt/css/cssom-view/screen-size-consistency.html
++++ b/third_party/blink/web_tests/external/wpt/css/cssom-view/screen-size-consistency.html
+@@ -9,3 +9,17 @@
+ test(()=>{assert_greater_than(screen.width,0);assert_greater_than(screen.height,0);assert_less_than_equal(screen.availWidth,screen.width);assert_less_than_equal(screen.availHeight,screen.height)}, 'Screen bounds are positive and available dimensions fit');
+ test(()=>{const before=[innerWidth,innerHeight,devicePixelRatio];void screen.width;void screen.orientation.type;assert_array_equals([innerWidth,innerHeight,devicePixelRatio],before)}, 'Reading screen does not change viewport or DPR');
+ </script>
++
++<script>
++promise_test(async()=>{
++  const frame=document.createElement('iframe');
++  const loaded=new Promise(resolve=>frame.onload=resolve);
++  frame.src='about:blank';document.body.append(frame);await loaded;
++  const orientation=frame.contentWindow.screen.orientation;
++  frame.remove();
++  // Detached objects must retain their native safe path, never dereference
++  // an absent ExecutionContext from the privacy getters.
++  assert_equals(typeof orientation.type,'string');
++  assert_equals(typeof orientation.angle,'number');
++}, 'Retained ScreenOrientation getters remain safe after iframe detachment');
++</script>
